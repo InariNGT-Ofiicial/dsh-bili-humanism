@@ -29,7 +29,7 @@ const [{ Context, Service }, tools, boot, skills] = await Promise.all([
   load('@deepseek-ai/dsh-app-boot'), load('@deepseek-ai/dsh-skill'),
 ]);
 const version = boot.getDshRuntimeVersion();
-assert.ok(['0.2.1-rc.2', '0.2.1-rc.3'].includes(version), `Untested host: ${version}`);
+assert.ok(['0.2.1-rc.2', '0.2.1-rc.3', '0.3.0-rc.3', '0.3.0-rc.4'].includes(version), `Untested host: ${version}`);
 if (process.env.DSH_TEST_VERSION) assert.equal(version, process.env.DSH_TEST_VERSION);
 for (const name of ['dsh-tools', 'dsh-skill', 'dsh-app-boot']) {
   const pkg = JSON.parse(fs.readFileSync(requireHost.resolve(`@deepseek-ai/${name}/package.json`), 'utf8'));
@@ -42,8 +42,21 @@ class WorkingDirectory extends Service { constructor(ctx) { super(ctx, 'workingD
 const ctx = new Context();
 let fiber;
 let calls = 0;
+const modern = version.startsWith('0.3.');
+const schemasOf = () => modern
+  ? ctx.tools.getAll().map(definition => tools.projectToolSchema(definition, false))
+  : ctx.tools.schemas();
+const call = async (name, args = {}) => {
+  const callId = `compat-${++calls}`;
+  const signal = new AbortController().signal;
+  if (!modern) return ctx.tools.execute({ name, arguments: args, callId, signal });
+  const batch = await ctx.tools.execute({ calls: [{ type: 'tool-call', id: callId, name, arguments: JSON.stringify(args) }], signal });
+  assert.equal(batch.results.length, 1);
+  assert.equal(batch.results[0].callId, callId);
+  return batch.results[0].result;
+};
 const execute = async (name, args = {}) => {
-  const result = await ctx.tools.execute({ name, arguments: args, callId: `compat-${++calls}`, signal: new AbortController().signal });
+  const result = await call(name, args);
   assert.equal(result.isError, false, JSON.stringify(result.error));
   assert.ok(result.content.some(block => block.type === 'text' && block.text.length));
   assert.notEqual(result.value, undefined, 'Canonical output survived native schema validation');
@@ -53,15 +66,16 @@ const manifestPath = path.join(root, 'package.json');
 let identity = 'dsh-anime-voice';
 try {
   for (const service of [Prompt, Profile, Agents, WorkingDirectory, tools.ToolRuntime, skills.SkillRegistry]) await ctx.plugin(service).await();
+  if (modern) await ctx.plugin(await load('@deepseek-ai/dsh-tool-registry-native')).await();
   if (fs.existsSync(manifestPath)) {
     const manifest = boot.readProfileManifest('compat', root);
     identity = manifest.name;
     assert.equal(boot.evaluatePluginCompatibility(manifest), undefined, 'No version exemption is needed');
-    for (const supported of ['0.2.1-rc.2', '0.2.1-rc.3']) {
+    for (const supported of ['0.2.1-rc.2', '0.2.1-rc.3', '0.3.0-rc.3', '0.3.0-rc.4']) {
       assert.equal(boot.evaluatePluginCompatibility(manifest, {}, supported), undefined);
-      assert.equal(boot.evaluatePluginCompatibility({ ...manifest, engines: {} }, {}, supported), undefined, 'DSH peers support both hosts');
+      assert.equal(boot.evaluatePluginCompatibility({ ...manifest, engines: {} }, {}, supported), undefined, 'DSH peers support every declared test host');
     }
-    for (const unsupported of ['0.2.1-rc.1', '0.3.0', '1.0.0']) assert.ok(boot.evaluatePluginCompatibility(manifest, {}, unsupported));
+    for (const unsupported of ['0.2.1-rc.1', '0.3.0-rc.2', '0.3.0-rc.5', '0.3.0', '0.4.0', '1.0.0']) assert.ok(boot.evaluatePluginCompatibility(manifest, {}, unsupported));
     const entries = boot.composeEntries([boot.bundlePatchPaths(root, manifest.dsh.bundle).flatMap(file => boot.loadOverlayPatches('compat', file))]);
     assert.equal(entries.length, 1);
     assert.equal(entries[0].name, identity);
@@ -75,7 +89,7 @@ try {
     };
     fiber = ctx.plugin(plugin, plugin.Config ? plugin.Config(config) : config);
     await fiber.await();
-    const schemas = ctx.tools.schemas();
+    const schemas = schemasOf();
     const expected = { 'dsh-cover-pipeline': 9, 'dsh-train-pipeline': 19, 'dsh-bili-humanism': 15, 'dsh-plugin-updates': 4, 'dsh-research-toolkit': 5 };
     assert.equal(schemas.length, expected[identity]);
     for (const schema of schemas) tools.assertSupportedJsonSchema(schema.parameters);
@@ -87,6 +101,8 @@ try {
       assert.equal(status.dailyFetching.enabled, false);
       const guide = JSON.parse(await execute('bili_humanism_guide'));
       assert.ok(guide.length);
+      const invalid = await call('bili_humanism_read', { bvid: 123 });
+      assert.equal(invalid.isError, true, 'Native parameter schema rejects non-string video input');
     }
     if (identity === 'dsh-plugin-updates') {
       await execute('plugin_updates_status');
@@ -102,12 +118,12 @@ try {
     }
     const unguard = ctx.tools.guard(() => 'compatibility test denial');
     try {
-      const denied = await ctx.tools.execute({ name: schemas[0].name, arguments: {}, callId: 'guarded-compat', signal: new AbortController().signal });
+      const denied = await call(schemas[0].name);
       assert.equal(denied.isError, true);
       assert.match(denied.error.message, /compatibility test denial/);
     } finally { unguard(); }
     await fiber.dispose();
-    assert.equal(ctx.tools.schemas().length, 0, 'Plugin disposal unregisters tools');
+    assert.equal(schemasOf().length, 0, 'Plugin disposal unregisters tools');
   } else {
     const filesystem = await load('@deepseek-ai/dsh-skill-filesystem');
     fiber = ctx.plugin(filesystem, { includeDefaultRoots: false, customSkillDirs: [path.join(root, 'skills')], watch: false });

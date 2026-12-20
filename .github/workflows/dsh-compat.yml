@@ -7,8 +7,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
-        dsh: [0.2.1-rc.2, 0.2.1-rc.3]
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        dsh: [0.2.1-rc.2, 0.2.1-rc.3, 0.3.0-rc.3, 0.3.0-rc.4]
     runs-on: ${{ matrix.os }}
     env:
       DSH_TEST_VERSION: ${{ matrix.dsh }}
@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
-          node-version: '24'
+          node-version: '24.22.3'
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -28,5 +28,15 @@ jobs:
           mkdir -p work/packed
           npm pack --ignore-scripts --pack-destination work/packed
           tar -xzf work/packed/*.tgz -C work/packed
-          node --input-type=module -e 'import fs from "node:fs"; import path from "node:path"; fs.appendFileSync(process.env.GITHUB_ENV, "DSH_TEST_PLUGIN_ROOT=" + path.resolve("work/packed/package") + "\n")'
+          node --input-type=module -e 'import fs from "node:fs"; import path from "node:path"; fs.appendFileSync(process.env.GITHUB_ENV, "DSH_TEST_PLUGIN_ROOT=" + path.resolve("work/packed/package") + "\nDSH_TEST_PACKAGE_TGZ=" + path.resolve("work/packed", fs.readdirSync("work/packed").find(name => name.endsWith(".tgz"))) + "\n")'
       - run: node scripts/test-dsh-host.mjs
+      - name: Real isolated CLI and session acceptance
+        if: startsWith(matrix.dsh, '0.3.')
+        run: node scripts/test-dsh-cli.mjs
+      - name: Upload synthetic acceptance summaries
+        if: startsWith(matrix.dsh, '0.3.')
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: cli-${{ matrix.os }}-${{ matrix.dsh }}
+          path: outputs/dsh-cli-*-acceptance.json
+          if-no-files-found: error

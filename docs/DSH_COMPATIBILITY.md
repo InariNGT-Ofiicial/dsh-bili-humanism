@@ -1,20 +1,36 @@
-# DSH 新旧宿主兼容
+# DSH 宿主兼容
 
-本次维护同时支持 **DSH 0.2.1-rc.2 与 0.2.1-rc.3**。保留原有工具名、配置键、数据目录和人工设置；已有安装可原位升级，无需版本豁免，也不要求升级 DSH。未重跑模型训练、音频推理或真实平台写入。
+当前 main 源码在既有 **0.2.1-rc.2 / rc.3** 基础上增加 **0.3.0-rc.3 / rc.4**。本次没有变更插件运行时、工具名、配置键、账本格式或权限默认值；主要补齐版本声明、lockfile 与真实宿主验收入口。此项尚未发布新版，旧 v1.11.5 Release 附件不包含它。
 
-插件使用 `engines.dsh: >=0.2.1-rc.2 <0.3.0`；直接引用的 DSH peer 允许 `rc.2 || rc.3`。声明范围用于安装检查，当前实测范围仅为上述两版，不保证所有后续版本。Node.js 随宿主使用 24+；独立脚本原有环境要求见 README。
+`engines.dsh` 保留原有 0.2.x 安装范围，新增 0.3 部分只列 rc.3 和 rc.4。宿主优先用 engines 判断兼容；存在 engines 时不会再用 DSH peers 限制范围，因此不采用 PR 原先直接放行所有 0.3 的上界。DSH tools peer 明列四个测试版本；schemastery 接受旧版 3.18.5 与新宿主使用的 ~3.20.1。未验收的 0.3 版本不自动放行，也不写入 compatibility.json 豁免。
 
-GitHub Actions 在 Windows / Linux × 两个宿主版本上，打包后使用官方 `app-boot`、Cordis 和 ToolRuntime 检查 manifest、bundle patch、版本门禁、工具注册、参数 schema、输出校验与策略拒绝、渲染和卸载。测试只读/离线代表性调用，不代表 GPU、媒体处理、平台写入或桌面 UI 的完整业务验收。
+0.3 宿主需要 Node **^24.22.3 或 >=26.13.1**；验收固定使用 24.22.3。插件的旧宿主/独立 CLI 原有 Node 24+ 要求保留。
 
-## 复现
+## 模式与工具可见性
 
-```powershell
-node scripts/install-dsh-test-host.mjs 0.2.1-rc.2
+0.3.0-rc.3 起，官方 `chat` 预设只允许 `web_search`、`web_fetch`。请在 **standard 标准模式新建会话**使用本插件；`sdk-preset` 也应选择 standard。安装成功不代表聊天模式会展示插件工具。本插件不替换预设、绕过允许清单或继承其他插件授权。[官方迁移指南](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.3/docs/upgrade-guide/v0.3.0-rc.2/chat-tools/guide.zh.md)
+
+## 验收入口与范围
+
+- 原生宿主矩阵：Windows / Linux / macOS × 四个固定版本。对打包后的插件检查真实 manifest/bundle 门禁、注册、输入与输出 schema、策略拒绝、渲染、卸载；0.3 使用官方 native root 与批处理协议，旧版保留其原生协议。
+- 0.3 真实 CLI：官方 npm CLI 在新的 DSH_HOME/profile 离线安装 TGZ，逐文件核对安装字节，不使用开发源码链接或版本豁免；合成模型适配器驱动真实 Agent/Session/ToolRuntime，覆盖手账保存、人格 read/select/skip、提问准备与实际 assistant 消息、关闭开关和回答后的实验复核。该入口也在三系统矩阵运行。
+- 平台素材与模型响应均为合成；不调用真实 B站或模型，不验证真实观影质量、模型训练、GPU、媒体推理、桌面 UI、市场一键安装或真实账号写入。CI 的每个报告绑定自己的提交与安装包哈希，不能拿源码演示代替最终包结果。
+
+```sh
+npm ci --ignore-scripts
+npm run check
+npm test
+node scripts/install-dsh-test-host.mjs 0.3.0-rc.4
+mkdir -p work/packed
+npm pack --ignore-scripts --pack-destination work/packed
+tar -xzf work/packed/dsh-bili-humanism-1.11.5.tgz -C work/packed
+# 将 DSH_TEST_PLUGIN_ROOT 指向 work/packed/package，DSH_TEST_PACKAGE_TGZ 指向上面的 TGZ
 node scripts/test-dsh-host.mjs
-node scripts/install-dsh-test-host.mjs 0.2.1-rc.3
-node scripts/test-dsh-host.mjs
+node scripts/test-dsh-cli.mjs
 ```
 
-测试宿主仅安装在仓库的 `work/dsh-host`，不读写用户 DSH profile、账号、凭据或会话。可用 `DSH_HOST_MODULE_ROOT` 指向已有官方运行时模块根目录；`DSH_TEST_PLUGIN_ROOT` 可指向解包后的发行包。宿主模块版本必须一致，测试不接受未声明的宿主版本。
+`DSH_HOST_MODULE_ROOT` 可指定隔离模块目录（默认 work/dsh-host）；官方宿主包必须同版。旧版基础检查同样用 `install-dsh-test-host.mjs` 安装相应版本。具体执行状态见该提交的 [DSH compatibility Actions](https://github.com/InariNGT-Ofiicial/dsh-bili-humanism/actions/workflows/dsh-compat.yml) 和仅含测试摘要的报告，不能把矩阵配置本身当成通过证据。
 
-本次还修复插件卸载时未释放 SQLite 账本与调度器的问题：采用 Cordis effect 生命周期，在新旧宿主上验证关闭后可删除隔离账本目录。
+## 回退
+
+本次不迁移插件账本；保留完整私人 dataDir、手账、人格、授权额度和持久暂停，不删库或自动解除暂停。回退到旧 v1.11.5 安装包时，同时使用其已验收的 0.2.1 宿主；不要用兼容豁免强行运行。宿主 0.3 自身的会话存储变更应按官方迁移说明处理，不能推定旧宿主可读取新会话。隔离验收不读取或修改生产 profile。
