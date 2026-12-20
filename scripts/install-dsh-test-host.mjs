@@ -7,7 +7,7 @@ if (!['0.2.1-rc.2', '0.2.1-rc.3', '0.3.0-rc.3', '0.3.0-rc.4'].includes(version))
 const root = path.resolve(process.env.DSH_HOST_MODULE_ROOT || 'work/dsh-host');
 fs.mkdirSync(root, { recursive: true });
 const modern = version.startsWith('0.3.');
-const packages = modern ? [`@deepseek-ai/dsh@${version}`] : ['dsh-tools', 'dsh-skill', 'dsh-app-boot', 'dsh-tool-skill', 'dsh-skill-filesystem', 'dsh-scope', 'dsh-llm', 'dsh-sandbox', 'dsh-home-paths', 'dsh-launch-environment'].map(name => `@deepseek-ai/${name}@${version}`);
+const packages = modern ? [`@deepseek-ai/dsh@${version}`, 'pnpm@11.25.0'] : ['dsh-tools', 'dsh-skill', 'dsh-app-boot', 'dsh-tool-skill', 'dsh-skill-filesystem', 'dsh-scope', 'dsh-llm', 'dsh-sandbox', 'dsh-home-paths', 'dsh-launch-environment'].map(name => `@deepseek-ai/${name}@${version}`);
 
 packages.push(...(modern ? ['@deepseek-ai/cordis@4.2.1', '@deepseek-ai/cordis-plugin-loader@1.2.1', '@deepseek-ai/cordis-plugin-group@1.2.1', '@deepseek-ai/cordis-plugin-include@1.2.1'] : ['@deepseek-ai/cordis@4.0.5', '@deepseek-ai/cordis-plugin-loader@1.0.6', '@deepseek-ai/cordis-plugin-group@1.0.5', '@deepseek-ai/cordis-plugin-include@1.0.10']));
 const npm = [process.env.npm_execpath, path.join(path.dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js'), path.resolve(path.dirname(process.execPath), '../lib/node_modules/npm/bin/npm-cli.js')].find(file => file && fs.existsSync(file));

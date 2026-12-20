@@ -16,6 +16,8 @@ const host = JSON.parse(fs.readFileSync(cliPackage)).version;
 assert.ok(['0.3.0-rc.3', '0.3.0-rc.4'].includes(host));
 if (process.env.DSH_TEST_VERSION) assert.equal(host, process.env.DSH_TEST_VERSION);
 const cli = path.join(path.dirname(cliPackage), 'lib/bin.js');
+const pnpmVersion = JSON.parse(fs.readFileSync(path.join(hostRoot, 'node_modules/pnpm/package.json'))).version;
+assert.equal(pnpmVersion, '11.25.0', 'Use the pinned isolated package manager');
 fs.mkdirSync('work/host-tests', { recursive: true });
 const work = fs.mkdtempSync(path.resolve('work/host-tests/cli-'));
 const home = path.join(work, 'home'), workspace = path.join(work, 'workspace');
@@ -25,7 +27,7 @@ fs.writeFileSync(denyNetwork, `globalThis.__personalityTriggerNetworkCalls = 0;
 globalThis.fetch = async () => { globalThis.__personalityTriggerNetworkCalls++; throw new Error('SYNTHETIC_ACCEPTANCE_NETWORK_FORBIDDEN'); };\n`);
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('BILI_HUMANISM_') && !['NODE_OPTIONS', 'DEEPSEEK_API_KEY', 'OPENAI_API_KEY', 'ANTHROPIC_API_KEY'].includes(k)));
 Object.assign(env, { DSH_HOME: home, DSH_AGENTS_HOME: path.join(work, 'agents'),
-  PATH: path.dirname(process.execPath) + path.delimiter + process.env.PATH,
+  PATH: [path.join(hostRoot, 'node_modules/.bin'), path.dirname(process.execPath), process.env.PATH].join(path.delimiter),
   COREPACK_ENABLE_DOWNLOAD_PROMPT: '0', npm_config_ignore_scripts: 'true',
   DSH_TEST_HOST_ANCHOR: path.join(hostRoot, 'host-test.mjs'),
   GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' });
@@ -40,7 +42,14 @@ async function run(args, label, extra = {}) {
     child.on('close', status => resolve({ status, output }));
   });
   fs.writeFileSync(path.join(work, label + '.log'), result.output);
-  assert.equal(result.status, 0, `${label}: ${result.output.slice(-5000)}`);
+  if (result.status !== 0 && label === 'install') {
+    const logs = path.join(home, 'profiles/sdk/.plugin-manager/logs');
+    for (const entry of fs.existsSync(logs) ? fs.readdirSync(logs) : []) {
+      const file = path.join(logs, entry, 'pnpm.log');
+      if (fs.existsSync(file)) result.output += '\n' + fs.readFileSync(file, 'utf8').slice(-5000);
+    }
+  }
+  assert.equal(result.status, 0, `${label}: ${result.output.slice(-10000)}`);
 }
 await run(['plugin', '--profile', 'sdk', 'add', '--offline', '--ignore-scripts', pkg], 'install');
 const installed = path.join(home, 'profiles/sdk/node_modules/dsh-bili-humanism');
@@ -73,7 +82,7 @@ for (const mode of ['ask', 'skip', 'off', 'learning-off', 'answer-shadow']) {
   assert.equal(result.realModelCalls, 0); assert.equal(result.platformRequests, 0); assert.equal(result.platformWrites, 0);
   scenarios.push(result);
 }
-const report = { passed: true, commit: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(), host, platform: os.platform(), node: process.version,
+const report = { passed: true, commit: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(), host, platform: os.platform(), node: process.version, pnpm: pnpmVersion,
   tarball_sha256: createHash('sha256').update(fs.readFileSync(pkg)).digest('hex'), installed_files_verified: files.length,
   source_link_used: false, compatibility_exemptions_used: false, production_profile_modified: false,
   real_model_calls: 0, live_platform_requests: 0, live_platform_writes: 0, scenarios };
