@@ -1,6 +1,6 @@
 # DSH 宿主兼容
 
-当前 main 源码在既有 **0.2.1-rc.2 / rc.3** 基础上增加 **0.3.0-rc.3 / rc.4**。本次没有变更插件运行时、工具名、配置键、账本格式或权限默认值；主要补齐版本声明、lockfile 与真实宿主验收入口。此项尚未发布新版，旧 v1.11.5 Release 附件不包含它。
+v1.11.6 在既有 **0.2.1-rc.2 / rc.3** 基础上增加 **0.3.0-rc.3 / rc.4**。本次没有变更插件运行时、工具名、配置键、账本格式或权限默认值；主要补齐版本声明、lockfile 与真实宿主验收入口。本版发行包包含这次适配，旧 v1.11.5 Release 附件不包含它。
 
 `engines.dsh` 保留原有 0.2.x 安装范围，新增 0.3 部分只列 rc.3 和 rc.4。宿主优先用 engines 判断兼容；存在 engines 时不会再用 DSH peers 限制范围，因此不采用 PR 原先直接放行所有 0.3 的上界。DSH tools peer 明列四个测试版本；schemastery 接受旧版 3.18.5 与新宿主使用的 ~3.20.1。未验收的 0.3 版本不自动放行，也不写入 compatibility.json 豁免。
 
@@ -23,7 +23,7 @@ npm test
 node scripts/install-dsh-test-host.mjs 0.3.0-rc.4
 mkdir -p work/packed
 npm pack --ignore-scripts --pack-destination work/packed
-tar -xzf work/packed/dsh-bili-humanism-1.11.5.tgz -C work/packed
+tar -xzf work/packed/dsh-bili-humanism-1.11.6.tgz -C work/packed
 # 将 DSH_TEST_PLUGIN_ROOT 指向 work/packed/package，DSH_TEST_PACKAGE_TGZ 指向上面的 TGZ
 node scripts/test-dsh-host.mjs
 node scripts/test-dsh-cli.mjs

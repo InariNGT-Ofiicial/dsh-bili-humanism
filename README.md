@@ -1,6 +1,6 @@
 # DSH B站内容学习插件
 
-[v1.11.5](https://github.com/InariNGT-Ofiicial/dsh-bili-humanism/releases/tag/v1.11.5) · 默认取消任务总时限，保留人工设限与既有控制。
+[v1.11.6](https://github.com/InariNGT-Ofiicial/dsh-bili-humanism/releases/tag/v1.11.6) · 兼容 DSH 0.3.0-rc.3 / rc.4，保留旧宿主与既有控制。
 
 **v1.11.5 默认不再设置任务总时限。** 媒体下载、本地 ASR 和抽帧可继续超过 90 秒；人类可用 `limits.wallMs` 自设时限。取消、持久暂停、每日窗口截止、请求和字节额度仍有效，详见[人工时限配置](docs/MEDIA_LIMITS.md)。
 
@@ -10,7 +10,7 @@ read 已保存来源后，可选图片准备或交付失败会返回 `result.id`
 
 安装到实际使用的同一 DSH profile，核对版本和 SHA-256 后重载。保留原 dataDir、来源、手账、人格和持久暂停；v1.11.3 附件不含这些后续 main 修复，不能用仅同版号的旧候选包代替本次正式包。
 
-源码兼容维护（尚未发布新版）：在原有 **DSH 0.2.1-rc.2 / rc.3** 基础上补齐 **0.3.0-rc.3 / rc.4**，包括原生注册表、批处理工具调用和隔离官方 CLI 会话验收。旧 v1.11.5 Release 附件不包含这次兼容维护。验证范围、复现与回退见 [DSH 兼容说明](docs/DSH_COMPATIBILITY.md)。
+**v1.11.6 的安装包已包含 DSH 0.3 兼容适配：** 在原有 **DSH 0.2.1-rc.2 / rc.3** 基础上补齐 **0.3.0-rc.3 / rc.4**，包括原生注册表、批处理工具调用和隔离官方 CLI 会话验收。旧 v1.11.5 Release 附件不包含这次兼容维护。验证范围、复现与回退见 [DSH 兼容说明](docs/DSH_COMPATIBILITY.md)。
 
 DSH 0.3 的内置**聊天模式只开放网页搜索和抓取**；使用本插件请在**标准模式新建会话**（SDK 选择 `standard` 预设）。不会修改聊天预设的允许清单或授予兼容豁免。
 
@@ -145,21 +145,18 @@ Windows 桌面版请先按[下载、内置 CLI 安装、重开确认这三步](d
 
 安装后不知道从哪里用、没有看到设置表单时，先看[安装后使用与配置入口](docs/GETTING_STARTED.md)：确认同一 profile 中已启用，先调用 guide/status，再按需编辑该 profile 的配置文件。本插件当前没有独立图形设置页。
 
-需要 Node.js 24+，已验证 DSH `0.2.1-rc.2 / rc.3` 的基础宿主契约。本版发布门包括45个 JavaScript 文件语法检查、213项离线回归、同提交 Windows/Linux/macOS CI，以及最终 tarball 的隔离真实 Windows DSH 安装、提问和原有人格流程验收。最终哈希与完成结果见对应 [Release](https://github.com/InariNGT-Ofiicial/dsh-bili-humanism/releases/tag/v1.11.1)。默认15个工具，显式关闭人格学习为13个，四项平台开关另加4个，跨会话人格实验另加1个；`bili_humanism_probe` 只读本地账本、不联网、不调用模型，见[取稿后的离线质检](docs/QUALITY.md)。图片附件协议与模型语义理解分别核验，具体结果见[验收记录](docs/ACCEPTANCE.md)。桌面界面安装、独立 npm CLI 和其他 DSH 版本尚未完成验收。
+兼容 DSH `0.2.1-rc.2 / rc.3` 和 `0.3.0-rc.3 / rc.4`；0.3 宿主需要 Node `^24.22.3 || >=26.13.1`，旧宿主/独立插件 CLI 保留 Node 24+ 要求。发布门包括 56 个 JavaScript 文件语法检查、298 项离线回归、同提交 Windows/Linux/macOS CI、三系统 × 四版宿主矩阵，以及最终 tarball 的隔离官方 CLI 安装、提问和人格流程验收。最终哈希与完成结果见 [v1.11.6 Release](https://github.com/InariNGT-Ofiicial/dsh-bili-humanism/releases/tag/v1.11.6)。默认15个工具，显式关闭人格学习为13个，四项平台开关另加4个，跨会话人格实验另加1个；`bili_humanism_probe` 只读本地账本、不联网、不调用模型，见[取稿后的离线质检](docs/QUALITY.md)。图片附件协议与模型语义理解分别核验，具体结果见[验收记录](docs/ACCEPTANCE.md)。桌面 UI、市场一键安装及未列出的 DSH 版本尚未验收；官方 npm CLI 的隔离验收范围见[宿主兼容说明](docs/DSH_COMPATIBILITY.md)。
 
-从 [Releases](https://github.com/InariNGT-Ofiicial/dsh-bili-humanism/releases) 下载 `dsh-bili-humanism-1.11.1.tgz` 后：
-
-```sh
-dsh plugin --profile web add ./dsh-bili-humanism-1.11.1.tgz
-dsh --profile web --dump-config
-dsh --profile web
-```
-
-桌面版请在内置插件管理器安装同一包并重新加载；该界面安装路径尚未实测。也可将下面的 GitHub 固定标签地址交给 `dsh plugin add`：
+从 [Releases](https://github.com/InariNGT-Ofiicial/dsh-bili-humanism/releases) 下载 `dsh-bili-humanism-1.11.6.tgz` 后：
 
 ```sh
-dsh plugin --profile web add github:InariNGT-Ofiicial/dsh-bili-humanism#v1.8.0
+# YOUR_PROFILE 替换成实际会话的 profile；沿用相同 DSH_HOME
+dsh plugin --profile YOUR_PROFILE add --offline --ignore-scripts ./dsh-bili-humanism-1.11.6.tgz
+dsh --profile YOUR_PROFILE --dump-config
+dsh --profile YOUR_PROFILE
 ```
+
+安装后重载插件，并在 DSH 0.3 的标准模式新建会话。本轮隔离验收使用官方 CLI 的离线 TGZ 安装；桌面图形安装与 GitHub 直接安装路径没有在本轮单独验收。
 
 发布入口是现成的 JavaScript，没有安装构建脚本。建议使用 release 包并核对 SHA-256；需要防止标签移动时，以该 release 对应的完整 commit SHA 固定 GitHub 安装来源。
 

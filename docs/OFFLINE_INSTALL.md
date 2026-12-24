@@ -1,3 +1,21 @@
+# DSH B站内容学习插件 v1.11.6 本地安装
+
+适用已列入验收的 DSH `0.2.1-rc.2 / rc.3` 和 `0.3.0-rc.3 / rc.4`。新版支持范围及最终哈希以 [v1.11.6 Release](https://github.com/InariNGT-Ofiicial/dsh-bili-humanism/releases/tag/v1.11.6) 为准。
+
+安装或更新前，只要网络连接和访问策略允许，先核对完整的 [GitHub Releases 列表](https://github.com/InariNGT-Ofiicial/dsh-bili-humanism/releases)，优先使用与宿主兼容的较新版本，不覆盖已安装的更高版本。无法访问时使用校验通过的兼容离线包，并记录尚未在线核对；不绕过网络限制。
+
+1. 从同一 Release 下载 `dsh-bili-humanism-1.11.6.tgz` 和 `SHA256SUMS.txt`，逐文件核对 SHA-256。保留 TGZ 原样，不用 Source code ZIP 代替；Windows 校验代码见[桌面安装说明](WINDOWS_INSTALL.md)。
+2. 停止插件任务，备份实际 profile 的配置及完整私有 dataDir。确认命令使用与实际会话相同的 DSH_HOME 和 profile；`YOUR_PROFILE` 是待替换的占位符，不能直接照抄。
+3. 使用对应宿主的 `dsh` CLI 安装本地包，随后在实际宿主重载插件。官方 CLI 安装命令需要 pnpm 在 PATH 中；0.3 隔离验收使用 Node 24.22.3 与 pnpm 11.25.0。其他桌面版本的 CLI 位置不能套用旧版路径。
+
+```sh
+dsh plugin --profile YOUR_PROFILE add --offline --ignore-scripts ./dsh-bili-humanism-1.11.6.tgz
+```
+
+DSH 0.3 的 Node 要求为 `^24.22.3 || >=26.13.1`。**安装后在 standard 标准模式新建会话**，SDK 选择 standard 预设；chat 模式默认只允许网页工具。本包不修改宿主工具允许清单，不授予兼容豁免。首次正式使用可调用 `bili_humanism_status` 核对每日取稿和平台写入开关，保留原有人格、来源与暂停。完整验收边界及回退见 [DSH 兼容说明](DSH_COMPATIBILITY.md)。
+
+<details><summary>历史 v1.8.0 Windows 离线分发说明（旧文件名与旧桌面路径）</summary>
+
 # DSH B站内容学习插件 v1.8.0 离线安装说明
 
 适用范围：Windows x64、DeepSeek Harness（DSH）`0.2.1-rc.2`、插件 `v1.8.0`。
@@ -131,3 +149,5 @@ dsh --profile web --dump-config
 
 - [插件 v1.8.0 发布页](https://github.com/InariNGT-Ofiicial/dsh-bili-humanism/releases/tag/v1.8.0)
 - [DSH 官方插件安装文档（固定版本）](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.1-rc.2/docs/user/develop/basic/publish.zh.md)
+
+</details>
