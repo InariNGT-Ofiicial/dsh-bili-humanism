@@ -19,6 +19,12 @@ export const inject = ["tools"];
 export const Config = z.object({
   dataDir: z.string().default(""),
   credentialPath: z.string().default(""),
+  includeVideoMetadata: z
+    .boolean()
+    .default(false)
+    .description(
+      "Include untrusted description, category and view count from the existing view response on explicit reads. Disabled by default. Reload after changing.",
+    ),
   pythonPath: z
     .string()
     .default("")
