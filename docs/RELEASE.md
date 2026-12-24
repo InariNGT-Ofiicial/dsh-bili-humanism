@@ -125,7 +125,7 @@ Windows / Linux × rc.2 / rc.3 的原生宿主兼容 CI 通过；本轮触发的
 
 附件包含可安装的 `.tgz` 和 `SHA256SUMS.txt`。安装到实际使用的同一 profile 后重新加载插件或重启 DSH。外部 Python 工程、科研软件及模型按 README 单独准备。
 
-本次兼容验收未运行 GPU 训练/翻唱、模型 API 或真实平台写入；宿主模块测试不代表 Desktop UI 全业务验收。验证边界与复现见 [DSH_COMPATIBILITY.md](docs/DSH_COMPATIBILITY.md)。
+本次兼容验收未运行 GPU 训练/翻唱、模型 API 或真实平台写入；宿主模块测试不代表 Desktop UI 全业务验收。验证边界与复现见 [DSH_COMPATIBILITY.md](DSH_COMPATIBILITY.md)。
 
 <details><summary>前版及维护说明</summary>
 
