@@ -1,18 +1,26 @@
 # DSH B站内容学习插件
 
-[v1.11.5](https://github.com/InariNGT-Ofiicial/dsh-bili-humanism/releases/tag/v1.11.5) · 默认取消任务总时限，保留人工设限与既有控制。
+让 DeepSeek Harness 读懂一段视频，也记得它没看见什么。插件保留出处、时间点和未覆盖的片段，把观察与推测分开，方便你回看、追问和修正私人手账。
 
-**v1.11.5 默认不再设置任务总时限。** 媒体下载、本地 ASR 和抽帧可继续超过 90 秒；人类可用 `limits.wallMs` 自设时限。取消、持久暂停、每日窗口截止、请求和字节额度仍有效，详见[人工时限配置](docs/MEDIA_LIMITS.md)。
+[下载 v1.11.6](https://github.com/InariNGT-Ofiicial/dsh-bili-humanism/releases/tag/v1.11.6) · [Windows 安装](docs/WINDOWS_INSTALL.md) · [使用指南](docs/GETTING_STARTED.md) · [版本兼容](docs/DSH_COMPATIBILITY.md) · [报告问题](https://github.com/InariNGT-Ofiicial/dsh-bili-humanism/issues)
 
-A1 使用带 WBI 签名的 `/x/player/wbi/v2`，通过 read-v3 隔离旧版读取缓存，跳过缺失地址的字幕轨。此前的两条小预算接口对照定位到未签名回复提供了与目标不符的字幕轨；签名与身份字段一致仍不代表自动核实语义归属。取稿、导入、风险和预算边界继续生效，详见[字幕来源与诊断说明](docs/PLAYER_ENDPOINT.md)。
+## Bilibili reading and reflection for DeepSeek Harness
 
-read 已保存来源后，可选图片准备或交付失败会返回 `result.id`、既有文字及 `visual.status: unavailable`。导入本地稿件后，用 import 返回的 `result.id` 写手账；没有取得的画面不能写成已经看过。v1.11.4 同时包含完整 Range、时间戳数值诊断、有效本地 ASR 尾段和视觉错误 schema 修复，以及媒体正文超时修复；v1.11.5 进一步取消默认任务总时限。详见[验收记录](docs/ACCEPTANCE.md)。
+This MIT-licensed plugin helps a DeepSeek Harness agent keep a private, editable journal about Bilibili videos. It links observations to the creator, video part and timestamps. It records gaps in subtitle coverage and marks unavailable images, so readers can check what the agent actually saw. Reflections stay in local storage. The host model handles interpretation. Account actions and daily fetching are off by default.
 
-安装到实际使用的同一 DSH profile，核对版本和 SHA-256 后重载。保留原 dataDir、来源、手账、人格和持久暂停；v1.11.3 附件不含这些后续 main 修复，不能用仅同版号的旧候选包代替本次正式包。
+**20,000+ package downloads** across 24 [GitHub releases](https://github.com/InariNGT-Ofiicial/dsh-bili-humanism/releases) through v1.11.5, including previews. This snapshot sums the [GitHub API](https://api.github.com/repos/InariNGT-Ofiicial/dsh-bili-humanism/releases?per_page=100) download counts for `.tgz` files on 24 December 2026. It excludes checksums and can include repeat downloads.
 
-源码兼容维护（尚未发布新版）：在原有 **DSH 0.2.1-rc.2 / rc.3** 基础上补齐 **0.3.0-rc.3 / rc.4**，包括原生注册表、批处理工具调用和隔离官方 CLI 会话验收。旧 v1.11.5 Release 附件不包含这次兼容维护。验证范围、复现与回退见 [DSH 兼容说明](docs/DSH_COMPATIBILITY.md)。
+**Community use.** [ClassCue-AI](https://github.com/MatchaParfait/ClassCue-AI/blob/56469b2b3ce59e9ad6e6ab4d59d03e38143561f6/integrations/bilibili/PROVENANCE.md#L3-L21) adapted part of the Bilibili reader for its optional Codex plugin. [BILITUBE-AI-mcp](https://github.com/Anko3o/BILITUBE-AI-mcp/blob/836401c888dd317d4f2a346819a6a9f1077d7ebf/NOTICE#L14-L23) credits the project's request limits and subtitle checks in its Python implementation. [dsh-fish](https://github.com/mochi-fish/dsh-fish/blob/134241136d98aa12e94e4af9ac9b34431d487708/lib/turns.js#L228-L230) recognizes our internal prompts to avoid counting them as human messages.
 
-DSH 0.3 的内置**聊天模式只开放网页搜索和抓取**；使用本插件请在**标准模式新建会话**（SDK 选择 `standard` 预设）。不会修改聊天预设的允许清单或授予兼容豁免。
+**Quick start.** Download the `.tgz` and `SHA256SUMS.txt` from the same release. Verify the checksum, then install the package in your active DSH profile using the [CLI instructions](#安装与开始). On DSH 0.3, start a new **standard** session and ask the agent to run `bili_humanism_status`.
+
+## 安装提示与本版变化
+
+**v1.11.6 支持 DSH 0.3.0-rc.3、rc.4 和 rc.5**，保留 0.2.1-rc.2、rc.3 的兼容测试。请在 **标准模式新建会话**，聊天模式下看不到本插件工具。旧版 v1.11.5 的安装包不含 0.3 兼容更新。
+
+长视频抽帧会参考时长和码率选择更可能装进 32 MiB 的视频轨。Windows 临时文件被占用时，插件会短暂重试清理。本地解码失败时，`LOCAL_MEDIA_FAILED` 可附带排查提示，原始日志和路径留在本地。详见[抽帧说明](docs/LOCAL_FRAMES.md)和[发布记录](docs/RELEASE.md)。
+
+默认不设任务总时限。可用 `limits.wallMs` 手动设置，取消、持久暂停、每日窗口和请求额度照常生效。详见[时限配置](docs/MEDIA_LIMITS.md)。升级前请备份配置和私有 dataDir，保留原有手账、额度与暂停状态。
 
 **桌面版安装入口：本插件尚未收录进推荐插件市场的精选目录，市场搜索或粘贴仓库 URL 可能无法安装。请使用本地发布包；桌面版自带的 CLI 已验证可用。**
 
@@ -113,7 +121,7 @@ enablePersonalityShadow: false
 
 可手动接入使用者拥有或获准管理的现有 agent 账号。使用者先停用原 agent 的写入与调度，再配置本地凭据、账号 UID、有效期和权限。插件核对实际登录账号，不会自动停止外部程序或迁移其资料。账号、凭据、历史和收藏清单都留在本地。开关和独立授权文件缺一不可，步骤见[写入配置](docs/WRITE_CONFIG.md)。
 
-| 权限 / 开关                   | 1.7.1 行为                              | 授权范围与约束                                                                       |
+| 权限 / 开关                   | 当前行为                              | 授权范围与约束                                                                       |
 | ----------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------ |
 | 历史 / `enableHistoryWrites`  | 用本地人类确认的消费回执同步分 P 和进度 | 默认关闭，绑定账号、目标范围、期限和额度；模型不能生成消费回执，取稿不能冒充完整播放 |
 | 收藏 / `enableFavoriteWrites` | 将内容加入指定收藏夹                    | 默认关闭，限定收藏夹、目标范围与可见性；移除另需该收藏夹的 `allowRemove` 授权        |
@@ -145,12 +153,12 @@ Windows 桌面版请先按[下载、内置 CLI 安装、重开确认这三步](d
 
 安装后不知道从哪里用、没有看到设置表单时，先看[安装后使用与配置入口](docs/GETTING_STARTED.md)：确认同一 profile 中已启用，先调用 guide/status，再按需编辑该 profile 的配置文件。本插件当前没有独立图形设置页。
 
-需要 Node.js 24+，已验证 DSH `0.2.1-rc.2 / rc.3` 的基础宿主契约。本版发布门包括45个 JavaScript 文件语法检查、213项离线回归、同提交 Windows/Linux/macOS CI，以及最终 tarball 的隔离真实 Windows DSH 安装、提问和原有人格流程验收。最终哈希与完成结果见对应 [Release](https://github.com/InariNGT-Ofiicial/dsh-bili-humanism/releases/tag/v1.11.1)。默认15个工具，显式关闭人格学习为13个，四项平台开关另加4个，跨会话人格实验另加1个；`bili_humanism_probe` 只读本地账本、不联网、不调用模型，见[取稿后的离线质检](docs/QUALITY.md)。图片附件协议与模型语义理解分别核验，具体结果见[验收记录](docs/ACCEPTANCE.md)。桌面界面安装、独立 npm CLI 和其他 DSH 版本尚未完成验收。
+插件需要 Node.js 24+。DSH 0.3 的 Node 版本要求为 `^24.22.3 || >=26.13.1`。以下示例使用 `web`，请换成实际使用的 profile。先核对同一版本的 SHA-256，再离线安装。默认 15 个工具，关闭人格学习后为 13 个。可用 `bili_humanism_probe` 做[离线质检](docs/QUALITY.md)。
 
-从 [Releases](https://github.com/InariNGT-Ofiicial/dsh-bili-humanism/releases) 下载 `dsh-bili-humanism-1.11.1.tgz` 后：
+从 [Releases](https://github.com/InariNGT-Ofiicial/dsh-bili-humanism/releases) 下载 `dsh-bili-humanism-1.11.6.tgz` 后：
 
 ```sh
-dsh plugin --profile web add ./dsh-bili-humanism-1.11.1.tgz
+dsh plugin --profile web add --offline --ignore-scripts ./dsh-bili-humanism-1.11.6.tgz
 dsh --profile web --dump-config
 dsh --profile web
 ```
@@ -158,7 +166,7 @@ dsh --profile web
 桌面版请在内置插件管理器安装同一包并重新加载；该界面安装路径尚未实测。也可将下面的 GitHub 固定标签地址交给 `dsh plugin add`：
 
 ```sh
-dsh plugin --profile web add github:InariNGT-Ofiicial/dsh-bili-humanism#v1.8.0
+dsh plugin --profile web add github:InariNGT-Ofiicial/dsh-bili-humanism#v1.11.6
 ```
 
 发布入口是现成的 JavaScript，没有安装构建脚本。建议使用 release 包并核对 SHA-256；需要防止标签移动时，以该 release 对应的完整 commit SHA 固定 GitHub 安装来源。
@@ -171,7 +179,7 @@ dsh plugin --profile web add github:InariNGT-Ofiicial/dsh-bili-humanism#v1.8.0
 
 ## 已实现与限制
 
-| 路线 / 能力         | 1.8.0 状态                                                                                                    |
+| 路线 / 能力         | 当前状态                                                                                                    |
 | ------------------- | ------------------------------------------------------------------------------------------------------------- |
 | A2 官方 AI 文字来源 | 已实现并做过真实接口功能检查；需要本机登录凭据。摘要/提纲不能冒充逐字稿                                       |
 | A1 字幕轨           | 已实现并做过真实接口功能检查；匿名读取可能没有字幕                                                            |
@@ -237,6 +245,8 @@ bili-humanism resume --acknowledge-account-risk
 模型工具不提供解除暂停。无自动重试。账本损坏或初始化后的账本丢失会拒绝启动，不悄悄重建一份空账本。
 
 ## 读取失败的排查
+
+A1 使用签名字幕请求并隔离旧缓存。若字幕内容与来源不符，停止据此提炼，参照[字幕诊断](docs/PLAYER_ENDPOINT.md)检查。地址或标识通过检查仍可能出现语义误配。若只缺画面，先检查 `result.id` 和 `visual.status`。已经保存的文字可继续使用，图片标记为 `unavailable` 时不能声称看过画面。
 
 成功请求或 `coverage.state: partial` 不代表字幕已确认属于当前视频。v1.11.4 对 A1 加签，检查返回的 BV/CID/aid（如有）与元信息是否一致，明确冲突报 `SUBTITLE_SOURCE_MISMATCH` 并停止，不下载字幕、不回退 A2、不缓存该结果。两条实测错轨也返回了正确身份字段，因此这道检查不能发现所有语义误配；合法的字幕 URL 可以是无视频标识的哈希路径。结果中的 `subtitleSource` 标记签名入口、缓存协议和已比对字段，`semanticVerification` 始终为 `unverified`。若正文与标题、分 P 或画面明显冲突，暂停据此生成信笺、记忆和人格摘句，保留来源待核对；不裁改时间戳或频繁读取。无字幕或覆盖率低本身不能证明串台。详见 [维护记录](docs/MAINTENANCE.md)。
 

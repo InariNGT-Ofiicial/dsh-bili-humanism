@@ -13,7 +13,7 @@ const pkg = path.resolve(process.env.DSH_TEST_PACKAGE_TGZ || `outputs/compat-can
 const expected = path.resolve(process.env.DSH_TEST_PLUGIN_ROOT || '.');
 const cliPackage = path.join(hostRoot, 'node_modules/@deepseek-ai/dsh/package.json');
 const host = JSON.parse(fs.readFileSync(cliPackage)).version;
-assert.ok(['0.3.0-rc.3', '0.3.0-rc.4'].includes(host));
+assert.ok(['0.3.0-rc.3', '0.3.0-rc.4', '0.3.0-rc.5'].includes(host));
 if (process.env.DSH_TEST_VERSION) assert.equal(host, process.env.DSH_TEST_VERSION);
 const cli = path.join(path.dirname(cliPackage), 'lib/bin.js');
 const pnpmVersion = JSON.parse(fs.readFileSync(path.join(hostRoot, 'node_modules/pnpm/package.json'))).version;

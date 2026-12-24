@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import fs from 'node:fs';
 const version = process.argv[2];
-if (!['0.2.1-rc.2', '0.2.1-rc.3', '0.3.0-rc.3', '0.3.0-rc.4'].includes(version)) throw new Error('Pass a supported DSH version');
+if (!['0.2.1-rc.2', '0.2.1-rc.3', '0.3.0-rc.3', '0.3.0-rc.4', '0.3.0-rc.5'].includes(version)) throw new Error('Pass a supported DSH version');
 const root = path.resolve(process.env.DSH_HOST_MODULE_ROOT || 'work/dsh-host');
 fs.mkdirSync(root, { recursive: true });
 const modern = version.startsWith('0.3.');

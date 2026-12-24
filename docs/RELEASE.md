@@ -1,3 +1,15 @@
+# v1.11.6 · DSH 0.3 兼容与长视频抽帧
+
+本版支持 DSH 0.3.0-rc.3、rc.4、rc.5，保留对 0.2.1-rc.2、rc.3 的测试。DSH 0.3 请在**标准模式新建会话**。兼容改动来自 [#32](https://github.com/InariNGT-Ofiicial/dsh-bili-humanism/pull/32) 和后续宿主测试。
+
+- [#26](https://github.com/InariNGT-Ofiicial/dsh-bili-humanism/pull/26) 根据时长、码率和媒体上限选择视频轨，处理临时文件占用。实际下载仍受 32 MiB 限制，不能保证所有长视频都有画面。
+- [#34](https://github.com/InariNGT-Ofiicial/dsh-bili-humanism/pull/34) 给本地媒体失败增加固定排查提示，保留错误码，隐藏原始日志和路径。
+- 字幕语义误配和异常时间戳仍需按来源排查。保留严格校验，不自动裁剪超出时长的字幕。
+
+升级前停止任务并备份配置和数据目录。核对同一版本的 SHA-256 后安装到原 profile，重载并调用 `bili_humanism_status`。没有账本迁移，保留额度、授权和持久暂停。需要回退时请将 v1.11.5 与已验收的 0.2.1 宿主配套使用。
+
+验收使用真实宿主、独立 profile 和合成模型响应，不访问真实 B站或付费模型，未覆盖桌面图形安装。请在 [GitHub Releases](https://github.com/InariNGT-Ofiicial/dsh-bili-humanism/releases) 核对本版测试结果和附件。
+
 # B站内容学习插件 v1.11.3
 
 修复三处读取链路问题：空字幕/失败结果不再负缓存六小时，旧空缓存可在正常预算内重新读取；音频允许同码率、接口提供的合法备用 CDN；长来源图片不再被交付层残留的 600 秒校验拒绝。自适应抽样、最多 40 帧、四张一页及媒体字节限制保持。

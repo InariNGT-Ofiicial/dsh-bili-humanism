@@ -29,7 +29,7 @@ const [{ Context, Service }, tools, boot, skills] = await Promise.all([
   load('@deepseek-ai/dsh-app-boot'), load('@deepseek-ai/dsh-skill'),
 ]);
 const version = boot.getDshRuntimeVersion();
-assert.ok(['0.2.1-rc.2', '0.2.1-rc.3', '0.3.0-rc.3', '0.3.0-rc.4'].includes(version), `Untested host: ${version}`);
+assert.ok(['0.2.1-rc.2', '0.2.1-rc.3', '0.3.0-rc.3', '0.3.0-rc.4', '0.3.0-rc.5'].includes(version), `Untested host: ${version}`);
 if (process.env.DSH_TEST_VERSION) assert.equal(version, process.env.DSH_TEST_VERSION);
 for (const name of ['dsh-tools', 'dsh-skill', 'dsh-app-boot']) {
   const pkg = JSON.parse(fs.readFileSync(requireHost.resolve(`@deepseek-ai/${name}/package.json`), 'utf8'));
@@ -71,11 +71,11 @@ try {
     const manifest = boot.readProfileManifest('compat', root);
     identity = manifest.name;
     assert.equal(boot.evaluatePluginCompatibility(manifest), undefined, 'No version exemption is needed');
-    for (const supported of ['0.2.1-rc.2', '0.2.1-rc.3', '0.3.0-rc.3', '0.3.0-rc.4']) {
+    for (const supported of ['0.2.1-rc.2', '0.2.1-rc.3', '0.3.0-rc.3', '0.3.0-rc.4', '0.3.0-rc.5']) {
       assert.equal(boot.evaluatePluginCompatibility(manifest, {}, supported), undefined);
       assert.equal(boot.evaluatePluginCompatibility({ ...manifest, engines: {} }, {}, supported), undefined, 'DSH peers support every declared test host');
     }
-    for (const unsupported of ['0.2.1-rc.1', '0.3.0-rc.2', '0.3.0-rc.5', '0.3.0', '0.4.0', '1.0.0']) assert.ok(boot.evaluatePluginCompatibility(manifest, {}, unsupported));
+    for (const unsupported of ['0.2.1-rc.1', '0.3.0-rc.2', '0.3.0-rc.6', '0.3.0', '0.4.0', '1.0.0']) assert.ok(boot.evaluatePluginCompatibility(manifest, {}, unsupported));
     const entries = boot.composeEntries([boot.bundlePatchPaths(root, manifest.dsh.bundle).flatMap(file => boot.loadOverlayPatches('compat', file))]);
     assert.equal(entries.length, 1);
     assert.equal(entries[0].name, identity);
