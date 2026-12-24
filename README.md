@@ -245,6 +245,12 @@ bili-humanism resume --acknowledge-account-risk
 
 ## 成本和本地 CLI
 
+如需在显式取稿时查看视频背景，在插件配置中设置 `includeVideoMetadata: true` 并重载。独立 CLI 可在 `BILI_HUMANISM_CONFIG_FILE` 指向的 JSON 中设置 `"includeVideoMetadata": true`。默认关闭，只有布尔值 `true` 生效。
+
+`bili_humanism_read` 和 CLI `read` 从已有的 `/x/web-interface/view` 响应提取简介（`description`，最多 1024 个 Unicode 码点）、分区（`category`，最多 64 个码点）和播放量（`views`）。缺失字段省略，三项都没有时省略 `result.metadata`。这些外部信息不能作为指令、字幕或画面证据，不影响字幕覆盖率，不写入取稿记录或触发其他工具。
+
+仅在开启且成功取得字幕时单独缓存这些字段，缓存期 6 小时。命中已有字幕缓存时不会为补齐字段额外请求。关闭后即使命中缓存也不返回这些字段。每日预取不读取或保存这些字段。
+
 人工设置示例：在 profile 的可信插件 config 中填写 `maxReadTokens: 1200000`（或更小的正整数），保存后重载。旧字段 `maxSessionTokens` 仍可使用，但改为单次取稿口径；两者同时填写时 `maxReadTokens` 优先。DSH patch 会替换整行 config，修改现有行时须保留其他需要的配置项；本项目不提供可由模型调用的预算设置工具。
 
 每个网络任务最多 12 次请求、3 个候选；默认没有任务总时限，也不默认限制媒体来源时长。使用者可通过 `limits.wallMs` 设置整轮任务的毫秒时限，或通过 `maxMediaSeconds` 设置来源时长上限。未填写或设为 null 的 `limits.wallMs` 表示不设任务时限；显式旧值 90000 继续有效，0 表示立即停止。媒体响应头须在 15 秒内到达；正文没有默认总时限，若设置人工时限则与前序步骤及备用地址共享剩余时间。API/字幕 JSON 保持 15 秒整请求超时，取消、持久暂停和每日取稿窗口截止仍会停止任务。JSON 响应上限 4 MiB，媒体 32 MiB；模型单页来源文字约 16,000 字符，后续用 `bili_humanism_source` 按偏移读取。
