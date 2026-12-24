@@ -581,6 +581,47 @@ test("cleanup refusal never commits a successful frame index or hides a prior fa
   );
 });
 
+test("HD downscaling is limited to manual frames, even with the same config", async (t) => {
+  const f = fixture(t);
+  f.service.config.downscaleHdFrames = true;
+  const input = join(f.root, "hd.mp4");
+  writeFileSync(input, "SYNTHETIC");
+  await f.service.localMedia("frames", f.reading.id, input);
+  assert.equal(f.calls.length, 0);
+  const automatic = await visual(f);
+  assert.equal(automatic.usage.requests, 2);
+  assert.equal(f.children.length, 2);
+  assert.ok(f.children[0].argv.includes("--downscale-hd"));
+  assert.ok(!f.children[1].argv.includes("--downscale-hd"));
+  for (const { argv } of f.children) {
+    assert.ok(argv.includes("--strict-duration"));
+    assert.equal(argv[argv.indexOf("--max-short-side") + 1], "480");
+    assert.equal(argv[argv.indexOf("--max-long-side") + 1], "1920");
+    assert.equal(argv[argv.indexOf("--max-pixels") + 1], "921600");
+  }
+  const play = f.calls.find(({ url }) => url.includes("/playurl"));
+  assert.equal(new URL(play.url).searchParams.get("qn"), "32");
+  assert.equal(readFileSync(input, "utf8"), "SYNTHETIC");
+  cleaned({ ...f, children: f.children.slice(1) });
+});
+
+test("only boolean true opts in and a failed decoder leaves the input alone", async (t) => {
+  const f = fixture(t, { scenario: "fail" });
+  const input = join(f.root, "hd.mp4");
+  writeFileSync(input, "SYNTHETIC");
+  for (const value of [false, "true", true]) {
+    f.service.config.downscaleHdFrames = value;
+    await assert.rejects(f.service.localMedia("frames", f.reading.id, input), {
+      code: "LOCAL_MEDIA_FAILED",
+    });
+    const { argv } = f.children.at(-1);
+    assert.equal(argv.includes("--downscale-hd"), value === true);
+    assert.equal(argv.includes("--max-short-side"), value === true);
+    assert.equal(readFileSync(input, "utf8"), "SYNTHETIC");
+  }
+  assert.equal(f.calls.length, 0);
+});
+
 test("ordinary local-frames still preserves the user input and uses configured interpreter", async (t) => {
   const f = fixture(t),
     input = join(f.root, "original.mp4");
@@ -588,6 +629,10 @@ test("ordinary local-frames still preserves the user input and uses configured i
   const result = await f.service.localMedia("frames", f.reading.id, input);
   assert.equal(result.result.status, "sampled_frames");
   assert.equal(readFileSync(input, "utf8"), "KEEP_ORIGINAL");
+  assert.ok(!f.children[0].argv.includes("--downscale-hd"));
+  assert.ok(!f.children[0].argv.includes("--max-short-side"));
+  assert.ok(!f.children[0].argv.includes("--max-long-side"));
+  assert.ok(!f.children[0].argv.includes("--max-pixels"));
   assert.throws(
     () =>
       new Service({

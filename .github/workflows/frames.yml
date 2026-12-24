@@ -3,12 +3,14 @@ on:
   push:
     paths:
       - .github/workflows/frames.yml
+      - test/hd-frames.test.py
       - scripts/media.py
       - scripts/frame_environment.py
       - scripts/requirements-frames.txt
   pull_request:
     paths:
       - .github/workflows/frames.yml
+      - test/hd-frames.test.py
       - scripts/media.py
       - scripts/frame_environment.py
       - scripts/requirements-frames.txt
@@ -44,3 +46,4 @@ jobs:
           python -m pip install --only-binary=:all: -r scripts/requirements-frames.txt
       - run: python scripts/frame_environment.py doctor
       - run: python scripts/frame_environment.py smoke
+      - run: python -B test/hd-frames.test.py
