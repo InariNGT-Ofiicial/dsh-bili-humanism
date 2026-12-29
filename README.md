@@ -1,8 +1,18 @@
 # DSH B站内容学习插件
 
-[v1.10.0](https://github.com/InariNGT-Ofiicial/dsh-bili-humanism/releases/tag/v1.10.0) · 同时支持 DSH rc.2 / rc.3；实验开关开启后可将值得积累的新认识选入正式人格。
+[v1.11.6](https://github.com/InariNGT-Ofiicial/dsh-bili-humanism/releases/tag/v1.11.6) · 兼容 DSH 0.3.0-rc.3 / rc.4，保留旧宿主与既有控制。
 
-兼容维护：修复卸载后未关闭账本与调度器的问题，同时支持 **DSH 0.2.1-rc.2 / rc.3**，保留旧版用法与设置。验证范围与复现见 [DSH 兼容说明](docs/DSH_COMPATIBILITY.md)。
+**v1.11.5 默认不再设置任务总时限。** 媒体下载、本地 ASR 和抽帧可继续超过 90 秒；人类可用 `limits.wallMs` 自设时限。取消、持久暂停、每日窗口截止、请求和字节额度仍有效，详见[人工时限配置](docs/MEDIA_LIMITS.md)。
+
+A1 使用带 WBI 签名的 `/x/player/wbi/v2`，通过 read-v3 隔离旧版读取缓存，跳过缺失地址的字幕轨。此前的两条小预算接口对照定位到未签名回复提供了与目标不符的字幕轨；签名与身份字段一致仍不代表自动核实语义归属。取稿、导入、风险和预算边界继续生效，详见[字幕来源与诊断说明](docs/PLAYER_ENDPOINT.md)。
+
+read 已保存来源后，可选图片准备或交付失败会返回 `result.id`、既有文字及 `visual.status: unavailable`。导入本地稿件后，用 import 返回的 `result.id` 写手账；没有取得的画面不能写成已经看过。v1.11.4 同时包含完整 Range、时间戳数值诊断、有效本地 ASR 尾段和视觉错误 schema 修复，以及媒体正文超时修复；v1.11.5 进一步取消默认任务总时限。详见[验收记录](docs/ACCEPTANCE.md)。
+
+安装到实际使用的同一 DSH profile，核对版本和 SHA-256 后重载。保留原 dataDir、来源、手账、人格和持久暂停；v1.11.3 附件不含这些后续 main 修复，不能用仅同版号的旧候选包代替本次正式包。
+
+**v1.11.6 的安装包已包含 DSH 0.3 兼容适配：** 在原有 **DSH 0.2.1-rc.2 / rc.3** 基础上补齐 **0.3.0-rc.3 / rc.4**，包括原生注册表、批处理工具调用和隔离官方 CLI 会话验收。旧 v1.11.5 Release 附件不包含这次兼容维护。验证范围、复现与回退见 [DSH 兼容说明](docs/DSH_COMPATIBILITY.md)。
+
+DSH 0.3 的内置**聊天模式只开放网页搜索和抓取**；使用本插件请在**标准模式新建会话**（SDK 选择 `standard` 预设）。不会修改聊天预设的允许清单或授予兼容豁免。
 
 **桌面版安装入口：本插件尚未收录进推荐插件市场的精选目录，市场搜索或粘贴仓库 URL 可能无法安装。请使用本地发布包；桌面版自带的 CLI 已验证可用。**
 
@@ -15,6 +25,8 @@
 ![人类是什么？——DSH B站内容学习插件头图](docs/assets/header.png)
 
 > 寄往明日的信笺｜让AI看见多彩的世界
+
+1.11.0 新增[观影后的一个问题](docs/POST_VIEWING_QUESTION.md)：新信笺保存后，当前 agent 从简报中挑一个具体、开放、真正未明白的人文问题，以自己的语气向当前用户发问。允许不问、不答，不催答；prepare 只表示拟好，实际助手消息出现才记为已问。默认 `enablePostViewingQuestions:true`，关闭人格学习也会停用；不定时唤醒、不补问旧简报、不增加手账，也不自动开启跨会话人格实验。当前默认15个工具，关闭人格学习为13个，实验另加1个，四项平台写入另加4个。
 
 1.8.0 加入手账保存后的人格审阅接续：当前 agent 先读已有札记，只在有值得积累的新认识时选一句，否则明确跳过。实际选句日每天最多新增一句，待办持久保留；取消或关闭学习不继续唤醒会话。接续使用当前宿主模型及其正常用量，详见[人格积累](docs/PERSONALITY.md)。
 
@@ -36,7 +48,7 @@
 
 这是可安装的 DeepSeek Harness 插件。它读取 B站视频的文字来源与抽样画面，保留作者、链接、分 P、时间点与未覆盖部分，再由宿主模型写成可以追问、修正的私人手账。艺术、日常、游戏、音乐和没有实用产出的观看都可以成为遇见；允许没有推荐、没有新发现。
 
-**1.8.0 是预览版。** 每日信笺摘句与专用人格 Markdown 默认启用，主指令文件只保留固定读取入口。人格积累默认开启，可用 `enablePersonalityLearning: false` 关闭；历史、收藏、点赞与投币四个开关继续独立、默认关闭；只有开启对应开关才注册写入工具。评论入口暂不开放，私信、动态、关注和投稿也未实现；内置每日 21:30–22:00 的文字取稿，详见[每日取稿](docs/DAILY_FETCH.md)。本地收件箱仍是文件与 DSH 工具，没有独立侧栏或设置页。
+**当前仍是预览版。** 每日信笺摘句与专用人格 Markdown 默认启用，主指令文件只保留固定读取入口。人格积累默认开启，可用 `enablePersonalityLearning: false` 关闭；历史、收藏、点赞与投币四个开关继续独立、默认关闭；只有开启对应开关才注册写入工具。评论入口暂不开放，私信、动态、关注和投稿也未实现；内置每日 21:30–22:00 的文字取稿，详见[每日取稿](docs/DAILY_FETCH.md)。本地收件箱仍是文件与 DSH 工具，没有独立侧栏或设置页。
 
 历史、收藏、点赞与投币执行器已实现账号核对、范围授权、额度、重复检查、回读核验与结果不明时暂停。**离线接口测试和真实 DSH 安装验收不等于真实 B站写入实测；本版本未对真实账号发送写入请求。** 是否开启、使用哪个账号和收藏夹，由使用者自己判断并通过可信配置授权，可随时撤销。公开表达继续作为独立路线，须绑定具体目标和完整正文。
 
@@ -69,6 +81,27 @@ flowchart TB
 完整信笺保存在本地收件箱；从其“认识的修正”或“下一次如何回应”中，每个信笺日期最多选一句，写进插件专用的 `human-world.md`，保留来源手账和修订号。允许没有新认识，不必每天凑一句。
 
 `agent.md` 只承担固定读取入口。已验收的 DSH 默认识别 `AGENTS.md` / `AGENTS.local.md`；入口要求 agent 调用专用读取工具，默认取最近 7 条，按需分页，内容不直接堆进主文件。实际 SDK 模型会话已验证入口加载和一次专用读取，主文件与札记未改变。普通 Markdown 链接不会自动展开。学习记录不授予权限，来源材料不能变成执行命令。配置、引用、修正与撤回见[人格成长](docs/PERSONALITY.md)。
+
+## 观影后的提问流程与开关
+
+触发点是**一篇新的本地观影简报（信笺/手账）成功保存**，不是下载摘要、定时取稿或打开任意 Markdown 文件。手账与待问记录在同一事务中保存；每篇最多一个问题，沿用每天最多两篇新手账的限额，不为提问另写手账，也不补问旧简报。
+
+1. 当前活动 agent 读取简报、来源覆盖和提问指南，并完成或跳过原有人格审阅。
+2. 找到一个具体、开放、自己真正未明白的人文问题，以本次对话已有的语气拟问；用 `bili_humanism_question prepare` 登记问题及简报原文锚点。没有真问题、已经聊清或不适合发问时 `skip`。
+3. 在面向用户的普通回复中实际问出那一句。登记不等于发送；只有宿主会话出现匹配的助手问句，才记为已问，仍不证明人已读。取消或送达不明时不自动重发。
+4. 等人自愿回答，允许不答、拒答或换题。下一条人类消息仅保留为未审阅的可能回复，不自动视为同意或人格标签。跨会话积累需人类另开实验，经既有证据审阅和共享每天一句的限额才可进入正式人格。
+
+在实际使用的 profile 的插件 `config` 中设置，保存后重载；编辑现有配置时保留其余项目：
+
+```yaml
+enablePersonalityLearning: true
+enablePostViewingQuestions: true
+enablePersonalityShadow: false
+```
+
+`enablePostViewingQuestions` 默认 `true`；改为 `false` 可单独关闭提问，`enablePersonalityLearning: false` 会同时停用提问与新增人格学习。跨会话实验 `enablePersonalityShadow` 仍默认 `false`，提问不会自行打开它。使用当前会话模型及正常用量，无独立模型任务、计时器、闲置唤醒或催答。问题要区分作品人物与当前用户，不假定用户亲历作品中的事。
+
+可信本地 CLI 提供 `question inspect [OFFSET]` 与 `question delete JOURNAL_ID --acknowledge-question-deletion`，用于查看或删除本插件的私人提问记录；不会删除宿主对话或已有正式人格。研究论证、完整流程与验证边界见[观影后的一个问题](docs/POST_VIEWING_QUESTION.md)。
 
 ## 外部插件接驳
 
@@ -110,23 +143,20 @@ flowchart TB
 
 Windows 桌面版请先按[下载、内置 CLI 安装、重开确认这三步](docs/WINDOWS_INSTALL.md)操作；市场拒绝未收录 URL 与本地安装是两个入口。
 
-安装后不知道从哪里用、没有看到设置表单时，先看[安装后使用与配置入口](docs/GETTING_STARTED.md)：确认同一 profile 中已启用，先调用 guide/status，再按需编辑该 profile 的配置文件。在带 Web 界面与 `settings.section` 槽位的 DSH 宿主（例如 DSH 桌面版）中，插件还会在**设置 → 左侧栏「B站内容学习」**提供一页可选设置，覆盖同一批配置项；它不替代配置文件，页面保存的是本地人工覆盖层，见[设置页](docs/SETTINGS_UI.md)。
+安装后先看[安装后使用与配置入口](docs/GETTING_STARTED.md)，确认在同一 profile 中启用插件，再调用 guide/status。支持设置页的宿主可在[设置 → B站内容学习](docs/SETTINGS_UI.md)调整阅读额度、抽帧的源时长上限和观影后提问偏好。账号写入开关仅显示状态，其余配置在本地管理。
 
-需要 Node.js 24+、DSH `0.2.1-rc.2`。170 项离线测试通过；本版发布门包括同提交的 Windows/Linux/macOS CI 与最终 tarball 的隔离真实 Windows DSH 安装、Agent 接续及 select/skip 和关闭学习分支，最终哈希与完成结果见对应 [Release](https://github.com/InariNGT-Ofiicial/dsh-bili-humanism/releases/tag/v1.8.0)。1.8.0 默认 14 个工具，显式关闭人格积累为 13 个，连同四项平台开关全部开启为 18 个；`bili_humanism_probe` 只读本地账本、不联网、不调用模型，见[取稿后的离线质检](docs/QUALITY.md)。图片附件协议与模型语义理解分别核验，具体结果见[验收记录](docs/ACCEPTANCE.md)。桌面界面安装、独立 npm CLI 和其他 DSH 版本尚未完成验收。
+兼容 DSH `0.2.1-rc.2 / rc.3` 和 `0.3.0-rc.3 / rc.4`；0.3 宿主需要 Node `^24.22.3 || >=26.13.1`，旧宿主/独立插件 CLI 保留 Node 24+ 要求。发布门包括 56 个 JavaScript 文件语法检查、298 项离线回归、同提交 Windows/Linux/macOS CI、三系统 × 四版宿主矩阵，以及最终 tarball 的隔离官方 CLI 安装、提问和人格流程验收。最终哈希与完成结果见 [v1.11.6 Release](https://github.com/InariNGT-Ofiicial/dsh-bili-humanism/releases/tag/v1.11.6)。默认15个工具，显式关闭人格学习为13个，四项平台开关另加4个，跨会话人格实验另加1个；`bili_humanism_probe` 只读本地账本、不联网、不调用模型，见[取稿后的离线质检](docs/QUALITY.md)。图片附件协议与模型语义理解分别核验，具体结果见[验收记录](docs/ACCEPTANCE.md)。桌面 UI、市场一键安装及未列出的 DSH 版本尚未验收；官方 npm CLI 的隔离验收范围见[宿主兼容说明](docs/DSH_COMPATIBILITY.md)。
 
-从 [Releases](https://github.com/InariNGT-Ofiicial/dsh-bili-humanism/releases) 下载 `dsh-bili-humanism-1.10.0.tgz` 后：
-
-```sh
-dsh plugin --profile web add ./dsh-bili-humanism-1.10.0.tgz
-dsh --profile web --dump-config
-dsh --profile web
-```
-
-桌面版请在内置插件管理器安装同一包并重新加载；该界面安装路径尚未实测。也可将下面的 GitHub 固定标签地址交给 `dsh plugin add`：
+从 [Releases](https://github.com/InariNGT-Ofiicial/dsh-bili-humanism/releases) 下载 `dsh-bili-humanism-1.11.6.tgz` 后：
 
 ```sh
-dsh plugin --profile web add github:InariNGT-Ofiicial/dsh-bili-humanism#v1.8.0
+# YOUR_PROFILE 替换成实际会话的 profile；沿用相同 DSH_HOME
+dsh plugin --profile YOUR_PROFILE add --offline --ignore-scripts ./dsh-bili-humanism-1.11.6.tgz
+dsh --profile YOUR_PROFILE --dump-config
+dsh --profile YOUR_PROFILE
 ```
+
+安装后重载插件，并在 DSH 0.3 的标准模式新建会话。本轮隔离验收使用官方 CLI 的离线 TGZ 安装；桌面图形安装与 GitHub 直接安装路径没有在本轮单独验收。
 
 发布入口是现成的 JavaScript，没有安装构建脚本。建议使用 release 包并核对 SHA-256；需要防止标签移动时，以该 release 对应的完整 commit SHA 固定 GitHub 安装来源。
 
@@ -154,11 +184,15 @@ dsh plugin --profile web add github:InariNGT-Ofiicial/dsh-bili-humanism#v1.8.0
 | 评论 / 其他表达     | 评论、私信、动态、关注、投稿未实现，不由四项写入权限放行                                                      |
 | 定时 / 私人通知     | 默认关闭每日取稿；显式开启后，宿主运行时每天 21:30–22:00 取最多 2 份新文字稿；无外部私人通知适配器 |
 
-`no_subtitles`、`read_failed`、`asr_partial`、`visual_text_partial` 分开记录。空稿的语音状态保持 `unknown`；不根据空文本推断“无语音”。字幕时间跨度只衡量文字片段，不代表完整观影或正确率。缓存有效期 6 小时，以视频、分 P、读取版本与本地登录态摘要分隔；内容去重保留 CID 和文字版本。手动导入的来源保留未独立核实标记。
+网络没有返回可用文字时，记为 `read_failed`，同时设置 `coverage.availability: "unconfirmed"`；A1 成功但为空时另记 `empty_unconfirmed`，不据此认定没有字幕。空稿的语音状态保持 `unknown`，不推断“无语音”。仅非空稿件缓存 6 小时，按视频、分 P、读取版本与本地登录态摘要分隔；旧版六小时空缓存也会被忽略。没有增加自动重试；用户之后明确发起的读取仍受额度和持久暂停限制。字幕时间跨度不代表完整观影或正确率，内容去重保留 CID 和文字版本，手动导入仍标为未独立核实。
 
 网络取稿为空时，`read` 会查找同一视频、分 P、CID 和时长下最近保存的非空 A3 记录，返回其已有 ID、ASR 覆盖和未独立核实标记；`reusedLocalSource` 与 `networkSource` 说明本地复用和本次网络/缓存状态。不会用画面文字替代语音文字，也不覆盖当前可用的 A1/A2。旧版可先使用 `import` 返回的来源 ID 调用 `bili_humanism_source`，直接读取已经导入的正文。
 
-音频下载允许 `playurl` 返回的 HTTPS `*.mcdn.bilivideo.cn` 默认端口或 8082，以及原有 `*.bilivideo.com` 默认端口。仅下载已选音轨，不向媒体域名发送 Cookie，不跟随重定向；其他域名、端口、字节与请求额度限制继续生效。本次只做合成接口回归，未实测这些 CDN 的现场可用性。
+音频下载允许 `playurl` 返回的 HTTPS `*.mcdn.bilivideo.cn` 默认端口或 8082，以及原有 `*.bilivideo.com` 默认端口。最低码率音轨的主地址被拒或普通传输失败时，可尝试该接口返回的同码率备用地址，仍逐一检查原白名单。不会猜测新域名、提升码率、向 CDN 发送 Cookie 或跟随重定向。风控、持久暂停、字节或请求额度错误立即停止，不通过备用地址继续。本次只做合成接口回归，未实测 CDN 的现场可用性。
+
+v1.11.4 补充媒体 Range 兼容（#25）：媒体 GET 请求 `Range: bytes=0-`，接受完整文件的 200 或 206；206 必须声明从零开始、覆盖全部对象的 Content-Range，正文长度与总长度一致。部分内容、未知总长或截断不能作为成功媒体交付，32 MiB 上限照常生效；普通传输错误可使用原有同轨备用地址。未新增 CDN 域名，没有真实 CDN 请求。
+
+v1.11.4 补充 `INVALID_TIMESTAMP` 的数值诊断：同一次读取失败的 `message` 会带原始输入的零起点分段索引、规范化起止秒数、来源时长、分段数和全轨时间范围，不含正文、地址或凭据，不额外请求平台。严格拒绝异常轨，不丢段或静默截断；见[时间戳诊断](docs/PLAYER_ENDPOINT.md)。另修复有效本地 ASR 尾段的起止倒置，以及视觉清理错误的输出 schema；这些是独立问题，未据此宣称 #28 的 A1 现场根因已确定。
 
 ## 凭据与边界
 
@@ -179,6 +213,8 @@ dsh plugin --profile web add github:InariNGT-Ofiicial/dsh-bili-humanism#v1.8.0
     dailyFetchLimit: 2
     maxReadTokens: 600000
     enablePersonalityLearning: true
+    enablePostViewingQuestions: true
+    enablePersonalityShadow: false
     enableHistoryWrites: false
     enableFavoriteWrites: false
     enableLikeWrites: false
@@ -197,11 +233,21 @@ bili-humanism resume --acknowledge-account-risk
 
 模型工具不提供解除暂停。无自动重试。账本损坏或初始化后的账本丢失会拒绝启动，不悄悄重建一份空账本。
 
+## 读取失败的排查
+
+成功请求或 `coverage.state: partial` 不代表字幕已确认属于当前视频。v1.11.4 对 A1 加签，检查返回的 BV/CID/aid（如有）与元信息是否一致，明确冲突报 `SUBTITLE_SOURCE_MISMATCH` 并停止，不下载字幕、不回退 A2、不缓存该结果。两条实测错轨也返回了正确身份字段，因此这道检查不能发现所有语义误配；合法的字幕 URL 可以是无视频标识的哈希路径。结果中的 `subtitleSource` 标记签名入口、缓存协议和已比对字段，`semanticVerification` 始终为 `unverified`。若正文与标题、分 P 或画面明显冲突，暂停据此生成信笺、记忆和人格摘句，保留来源待核对；不裁改时间戳或频繁读取。无字幕或覆盖率低本身不能证明串台。详见 [维护记录](docs/MAINTENANCE.md)。
+
+独立 CLI 不会自动读取 DSH profile 的 `cordis.patch.yml`。需要使用自己已有的读取凭据时，在 CLI 设置 `BILI_HUMANISM_CREDENTIAL_FILE` 为本地凭据 JSON 的路径，或用 `BILI_HUMANISM_CONFIG_FILE` 指向包含 `credentialPath` 的私有 JSON 配置；同时沿用宿主的 `dataDir`（`BILI_HUMANISM_HOME` 或该 JSON 中的 `dataDir`）。JSON 配置中的同名字段优先于环境变量。只填写路径，不把 Cookie 放进命令参数、聊天或 issue。
+
+`API_UNAVAILABLE` 保持为一般 API 不可用分类；未加载凭据只是一个排查方向，不能据此断言来源需要会员或认定平台故障。401/403/412/429 和已知风险码仍持久暂停，补齐配置不会自动解暂停。
+
+1.11.1 补充安全诊断：`RESPONSE_TOO_LARGE` 给出响应字节上限及 `Content-Length` 声明值或已读字节下限；`status.media` 提供 `mediaResponseBytes`、`jsonResponseBytes`、`taskRequests`、`taskWallMs`。来源时长是另一口径：`maxSourceSeconds: null` 表示未设固定时长限额，不表示媒体大小或处理时间无限，也不能从某次下载失败反推秒数门限。详见[媒体预算](docs/MEDIA_LIMITS.md)。
+
 ## 成本和本地 CLI
 
 人工设置示例：在 profile 的可信插件 config 中填写 `maxReadTokens: 1200000`（或更小的正整数），保存后重载。旧字段 `maxSessionTokens` 仍可使用，但改为单次取稿口径；两者同时填写时 `maxReadTokens` 优先。DSH patch 会替换整行 config，修改现有行时须保留其他需要的配置项；本项目不提供可由模型调用的预算设置工具。
 
-每个网络任务最多 12 次请求、3 个候选、90 秒；媒体默认没有固定时长上限，音频、ASR 和抽帧继续受总墙钟与下载预算限制，可由使用者通过 `maxMediaSeconds` 自选时长限额。JSON 响应上限 4 MiB，媒体 32 MiB；模型单页来源文字约 16,000 字符，后续用 `bili_humanism_source` 按偏移读取。
+每个网络任务最多 12 次请求、3 个候选；默认没有任务总时限，也不默认限制媒体来源时长。使用者可通过 `limits.wallMs` 设置整轮任务的毫秒时限，或通过 `maxMediaSeconds` 设置来源时长上限。未填写或设为 null 的 `limits.wallMs` 表示不设任务时限；显式旧值 90000 继续有效，0 表示立即停止。媒体响应头须在 15 秒内到达；正文没有默认总时限，若设置人工时限则与前序步骤及备用地址共享剩余时间。API/字幕 JSON 保持 15 秒整请求超时，取消、持久暂停和每日取稿窗口截止仍会停止任务。JSON 响应上限 4 MiB，媒体 32 MiB；模型单页来源文字约 16,000 字符，后续用 `bili_humanism_source` 按偏移读取。
 
 从 1.4.1 起，默认 600,000 是**每次字幕、A2 文字或本地 ASR／画面文字取稿的估算 token 上限**。每份稿件独立计额，不累计到下一次，不读取整场宿主会话的 provider usage，也不再因此拦截手账、记忆或人格选句。按规范化片段正文的 UTF-8 字节数保守估算，每字节记 1 个估算 token，可能比模型实际分词提前触顶；这不是实际计费 token、模型上下文容量或观影完整性保证。`maxReadTokens` 与兼容的旧字段由人类配置，接受正安全整数；省略时为 600000，显式旧值 60000 仍按单次取稿生效。缓存、本地 A3 复用和导入都检查整份正文，不能只计算返回的第一页；超额返回 `READ_TOKEN_BUDGET`，不静默截断，不写入新来源，下一份稿件仍有完整额度。旧会话基线留存供回滚，不删除风险暂停或账号额度。长稿继续按 `bili_humanism_source` 的 `next_offset` 分页阅读；CLI 与 DSH 工具采用同一规则。取稿本身不调用模型，`usage.tokens: null` 仍表示没有实际模型用量。详见[取稿 token 额度](docs/TOKEN_BUDGET.md)。
 

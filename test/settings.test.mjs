@@ -1,305 +1,370 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, existsSync, writeFileSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
-import {
-  DEFAULTS,
-  applyLive,
-  clearSettings,
-  loadSettings,
-  mergeSettings,
-  settingsFile,
-  validateSettings,
-  writeSettings,
-} from "../lib/settings.mjs";
-import {
-  PREFIX,
-  createSettingsApi,
-  registerSettingsRoutes,
-} from "../lib/settings-http.mjs";
+import { runInNewContext } from "node:vm";
+import { apply } from "../index.js";
+import { settingsFile, validSettings } from "../lib/settings.mjs";
+import { PREFIX } from "../lib/settings-http.mjs";
 
-const temp = () => mkdtempSync(join(tmpdir(), "humanism-settings-"));
-
-function fakeService(root) {
-  const daily = {
-    config: { enabled: false, start: "21:30", end: "22:00", limit: 2 },
-    running: false,
-    stop() {
-      this.running = false;
-    },
-    start() {
-      this.running = this.config.enabled;
-    },
-    status() {
-      return { ...this.config, running: this.running };
-    },
-  };
-  return {
-    config: {
-      dataDir: root,
-      maxReadTokens: 600000,
-      maxSessionTokens: 600000,
-      pythonPath: "",
-      asrModelPath: "",
-      credentialPath: "",
-      writePolicyPath: "",
-      accountStateDir: "",
-      enableHistoryWrites: false,
-      enableFavoriteWrites: false,
-      enableLikeWrites: false,
-      enableCoinWrites: false,
-      enablePersonalityLearning: true,
-      enablePersonalityShadow: false,
-      shadowMaxReviewsPerDay: 2,
-      enableDailyFetching: false,
-      dailyFetchStart: "21:30",
-      dailyFetchEnd: "22:00",
-      dailyFetchLimit: 2,
-    },
-    limits: { asrSeconds: Number.MAX_SAFE_INTEGER },
-    store: { root },
-    dailyFetcher: daily,
-  };
-}
-
-function fakeResponse() {
-  return {
-    headersSent: false,
-    status: 0,
-    body: "",
-    writeHead(status) {
-      this.status = status;
-    },
-    end(body) {
-      this.body = body;
-      this.headersSent = true;
-    },
-  };
-}
-
-async function call(route, { method = "GET", json } = {}) {
-  const req = Readable.from(
-    json === undefined ? [] : [Buffer.from(JSON.stringify(json))],
-  );
-  req.method = method;
-  const res = fakeResponse();
-  await route.handler(req, res);
-  return { status: res.status, body: res.body ? JSON.parse(res.body) : null };
-}
-
-test("validateSettings keeps the whitelist and rejects bad shapes", () => {
-  const good = validateSettings({
-    maxReadTokens: 1234,
-    dailyFetchStart: "09:00",
-    dailyFetchEnd: "10:30",
-    dailyFetchLimit: 1,
-    shadowMaxReviewsPerDay: 5,
-    enablePersonalityShadow: true,
-    pythonPath: "",
-    maxMediaSeconds: null,
+function fixture(t) {
+  const root = mkdtempSync(join(tmpdir(), "humanism-settings-"));
+  const dataDir = join(root, "shared-ledger");
+  const disposers = [];
+  t.after(() => {
+    for (const dispose of disposers.reverse()) dispose();
+    rmSync(root, { recursive: true, force: true });
   });
-  assert.deepEqual(good.errors, []);
-  assert.equal(good.values.maxReadTokens, 1234);
-  assert.equal(good.values.maxMediaSeconds, null);
 
-  for (const [label, input] of Object.entries({
-    unknown: { evil: 1 },
-    zero: { maxReadTokens: 0 },
-    negative: { maxReadTokens: -5 },
-    limit: { dailyFetchLimit: 3 },
-    shadowRange: { shadowMaxReviewsPerDay: 11 },
-    shadowZero: { shadowMaxReviewsPerDay: 0 },
-    badTime: { dailyFetchStart: "9:30" },
-    order: { dailyFetchStart: "22:00", dailyFetchEnd: "21:00" },
-    relativePython: { pythonPath: "python.exe" },
-    notBoolean: { enableLikeWrites: "yes" },
-    notObject: null,
-  })) {
-    const checked = validateSettings(input);
-    assert.ok(checked.errors.length > 0, label);
+  // All profiles deliberately share one ledger. Go through apply(), actual
+  // tool registrations and HTTP handlers, including on every simulated reload.
+  return function start(profile, config = {}, web = true) {
+    const dir = profile && join(root, "profiles", profile);
+    const routes = new Map();
+    const tools = new Map();
+    const webServer = {
+      register(route) {
+        assert.equal(route.kind, "exact");
+        routes.set(route.path, route.handler);
+        return () => routes.delete(route.path);
+      },
+    };
+    const ctx = {
+      get(name) {
+        if (name === "profileContext" && dir) return { dir };
+        if (name === "webServer" && web) return webServer;
+      },
+      tools: { register: (tool) => tools.set(tool.name, tool) },
+      inject(names, fn) {
+        assert.deepEqual(names, ["webServer"]);
+        if (web) fn(this);
+      },
+      effect(setup) {
+        disposers.push(setup());
+      },
+    };
+    apply(ctx, { dataDir, ...config });
+
+    async function request(
+      action,
+      body,
+      method = "POST",
+      type = "application/json",
+    ) {
+      const raw = typeof body === "string" ? body : JSON.stringify(body);
+      const req = Readable.from(raw ? [Buffer.from(raw)] : []);
+      req.method = method;
+      req.headers = { "content-type": type };
+      const res = {
+        writeHead(code) {
+          this.status = code;
+        },
+        end(text) {
+          this.body = JSON.parse(text);
+        },
+      };
+      await routes.get(PREFIX + "/" + action)(req, res);
+      return res;
+    }
+    return {
+      dataDir,
+      tools,
+      routes,
+      request,
+      file: settingsFile(dir),
+      status: async () =>
+        JSON.parse(await tools.get("bili_humanism_status").execute({}, {})),
+      state: async () => (await request("state", undefined, "GET")).body,
+      save: async (values) =>
+        assert.equal((await request("save", { values })).status, 200),
+      clear: async () => assert.equal((await request("clear", {})).status, 200),
+    };
+  };
+}
+
+test("switching A → B → A with a shared dataDir isolates preferences and backups", async (t) => {
+  const start = fixture(t);
+  const a = start("a", { maxReadTokens: 101 });
+  await a.save({ maxReadTokens: 201 });
+  const b = start("b", { maxReadTokens: 102 });
+  assert.equal(b.dataDir, a.dataDir);
+  assert.notEqual(a.file, b.file);
+  assert.equal((await b.status()).tokens.limit, 102);
+  await b.save({ maxReadTokens: 202, maxMediaSeconds: 60 });
+  const again = start("a", { maxReadTokens: 101 });
+  assert.equal((await again.status()).tokens.limit, 201);
+  assert.equal((await again.status()).media.maxSourceSeconds, null);
+  await again.save({ maxMediaSeconds: 120 });
+  assert.deepEqual(JSON.parse(readFileSync(a.file + ".bak")).values, {
+    maxReadTokens: 201,
+  });
+  assert.equal((await again.status()).tokens.limit, 201);
+  assert.equal((await again.status()).media.maxSourceSeconds, 120);
+  await again.clear();
+  assert.equal((await again.status()).tokens.limit, 101);
+  assert.equal(existsSync(a.file), false);
+  assert.equal(
+    JSON.parse(readFileSync(a.file + ".bak")).values.maxMediaSeconds,
+    120,
+  );
+  assert.equal(existsSync(b.file + ".bak"), false);
+  const back = await start("b").status();
+  assert.equal(back.tokens.limit, 202);
+  assert.equal(back.media.maxSourceSeconds, 60);
+});
+
+test("removing the overlay restores the original profile, including the legacy quota and question tool", async (t) => {
+  const start = fixture(t);
+  const config = {
+    maxSessionTokens: 456,
+    maxMediaSeconds: 90,
+    enablePostViewingQuestions: false,
+  };
+  const a = start("a", config);
+  assert.equal((await a.state()).sources.maxReadTokens, "config");
+  await a.save({
+    maxReadTokens: 42,
+    maxMediaSeconds: null,
+    enablePostViewingQuestions: true,
+  });
+  const edited = await a.state();
+  assert.equal(edited.sources.maxMediaSeconds, "settings");
+  assert.deepEqual(edited.restart, ["enablePostViewingQuestions"]);
+  assert.equal((await a.status()).tokens.limit, 42);
+  assert.equal((await a.status()).media.maxSourceSeconds, null);
+  assert.equal(a.tools.has("bili_humanism_question"), false);
+  const reloaded = start("a", config, false);
+  assert.equal(reloaded.routes.size, 0);
+  assert.equal(reloaded.tools.has("bili_humanism_question"), true);
+  assert.equal((await reloaded.status()).tokens.limit, 42);
+  rmSync(a.file);
+  const original = start("a", config);
+  assert.equal(original.tools.has("bili_humanism_question"), false);
+  assert.equal((await original.status()).tokens.limit, 456);
+  assert.equal((await original.status()).media.maxSourceSeconds, 90);
+  assert.deepEqual((await original.state()).restart, []);
+});
+
+test("a separate local media budget remains a ceiling across save, reload and clear", async (t) => {
+  const start = fixture(t);
+  const config = { maxMediaSeconds: 300, limits: { asrSeconds: 90 } };
+  const a = start("a", config);
+  await a.save({ maxMediaSeconds: 45 });
+  assert.equal((await a.status()).media.maxSourceSeconds, 45);
+  const b = start("a", config);
+  assert.equal((await b.status()).media.maxSourceSeconds, 45);
+  await b.save({ maxMediaSeconds: null });
+  assert.equal((await b.status()).media.maxSourceSeconds, 90);
+  await b.clear();
+  assert.equal((await b.status()).media.maxSourceSeconds, 90);
+  assert.equal(config.limits.asrSeconds, 90);
+});
+
+test("clear applies numeric defaults immediately and reports registration changes until reload", async (t) => {
+  const start = fixture(t);
+  const a = start("a");
+  await a.save({
+    maxReadTokens: 33,
+    maxMediaSeconds: 40,
+    enablePostViewingQuestions: false,
+  });
+  const b = start("a");
+  assert.equal(b.tools.has("bili_humanism_question"), false);
+  assert.deepEqual((await b.state()).restart, []);
+  await b.clear();
+  const state = await b.state();
+  assert.deepEqual(state.restart, ["enablePostViewingQuestions"]);
+  assert.equal(state.sources.maxReadTokens, "default");
+  assert.equal((await b.status()).tokens.limit, 600000);
+  assert.equal((await b.status()).media.maxSourceSeconds, null);
+  assert.equal(start("a").tools.has("bili_humanism_question"), true);
+});
+
+test("the page cannot enable learning or writes, inspect paths, or echo trusted configuration", async (t) => {
+  const start = fixture(t);
+  const local = {
+    enableHistoryWrites: true,
+    enableFavoriteWrites: false,
+    enableLikeWrites: true,
+    enableCoinWrites: false,
+    enablePersonalityLearning: false,
+    credentialPath: "private-credential",
+    writePolicyPath: "private-grant",
+    accountStateDir: "private-account",
+    pythonPath: join(tmpdir(), "private-python"),
+    asrModelPath: join(tmpdir(), "private-model"),
+  };
+  const a = start("a", local);
+  assert.deepEqual(
+    [...a.routes.keys()],
+    ["state", "save", "clear"].map((p) => PREFIX + "/" + p),
+  );
+  const state = await a.state();
+  assert.equal(state.learningEnabled, false);
+  assert.deepEqual(state.values, {
+    maxReadTokens: 600000,
+    maxMediaSeconds: null,
+    enablePostViewingQuestions: true,
+    enableHistoryWrites: true,
+    enableFavoriteWrites: false,
+    enableLikeWrites: true,
+    enableCoinWrites: false,
+  });
+  assert.doesNotMatch(
+    JSON.stringify(state),
+    /private-|Path|Dir|shared-ledger|settings\.json/,
+  );
+  for (const key of [
+    ...Object.keys(local),
+    "dataDir",
+    "enableDailyFetching",
+    "maxSessionTokens",
+    "enablePersonalityShadow",
+    "dailyFetchLimit",
+    "__proto__",
+    "constructor",
+  ]) {
+    const value = typeof local[key] === "boolean" ? !local[key] : "private";
+    const res = await a.request("save", {
+      values: { maxReadTokens: 7, [key]: value },
+    });
+    assert.equal(res.status, 400, key);
+    assert.doesNotMatch(JSON.stringify(res.body), /private-/);
+  }
+  assert.equal(existsSync(a.file), false);
+  await a.save({ enablePostViewingQuestions: true });
+  assert.equal(start("a", local).tools.has("bili_humanism_question"), false);
+  assert.deepEqual(JSON.parse(readFileSync(a.file)).values, {
+    enablePostViewingQuestions: true,
+  });
+});
+
+test("bad JSON and out-of-scope keys on disk cannot change trusted tool registration", async (t) => {
+  const start = fixture(t);
+  const a = start("a");
+  await a.save({ maxReadTokens: 42 });
+  for (const text of [
+    "{",
+    JSON.stringify({
+      version: 1,
+      values: {
+        maxReadTokens: 1,
+        enableCoinWrites: true,
+        dataDir: "private-directory",
+      },
+    }),
+  ]) {
+    writeFileSync(a.file, text);
+    const b = start("a", { maxReadTokens: 99 });
+    assert.equal((await b.status()).tokens.limit, 99);
+    assert.equal(b.tools.has("bili_humanism_coin"), false);
+    assert.equal((await b.state()).file.error, "SETTINGS_INVALID");
   }
 });
 
-test("mergeSettings applies the overlay and lets null delete a key", () => {
-  const base = { maxReadTokens: 600000, pythonPath: "C:/a/python.exe" };
-  const merged = mergeSettings(base, { maxReadTokens: 1000, maxMediaSeconds: null });
-  assert.equal(merged.maxReadTokens, 1000);
-  assert.equal(merged.pythonPath, "C:/a/python.exe");
-  assert.equal(Object.hasOwn(merged, "maxMediaSeconds"), false);
+test("no profile identity means no shared overlay and no writable routes", async (t) => {
+  const start = fixture(t);
+  const a = start("a");
+  mkdirSync(a.dataDir, { recursive: true });
+  writeFileSync(
+    join(a.dataDir, "settings.json"),
+    JSON.stringify({ version: 1, values: { maxReadTokens: 1 } }),
+  );
+  for (const profile of [undefined, "b"]) {
+    const b = start(profile);
+    assert.equal((await b.status()).tokens.limit, 600000);
+    if (!profile) assert.equal(b.routes.size, 0);
+  }
+  assert.equal(settingsFile("relative"), null);
 });
 
-test("write/load/clear round-trips with a backup", () => {
-  const root = temp();
-  const config = { dataDir: root };
-  writeSettings(config, { maxReadTokens: 2048 });
-  const file = settingsFile(config);
-  assert.ok(existsSync(file));
-  const loaded = loadSettings(config);
-  assert.equal(loaded.exists, true);
-  assert.equal(loaded.values.maxReadTokens, 2048);
-  assert.equal(loaded.error, null);
-  const raw = JSON.parse(readFileSync(file, "utf8"));
-  assert.equal(raw.values.maxReadTokens, 2048);
-  assert.ok(Array.isArray(Object.keys(raw)) && raw.version === 1);
-
-  writeSettings(config, { maxReadTokens: 4096 });
-  assert.ok(existsSync(`${file}.bak`));
-  assert.equal(loadSettings(config).values.maxReadTokens, 4096);
-
-  assert.equal(clearSettings(config), true);
-  assert.equal(existsSync(file), false);
-  assert.equal(loadSettings(config).exists, false);
-  rmSync(root, { recursive: true, force: true });
+test("reject invalid values, wrong methods and malformed requests without changing saved preferences", async (t) => {
+  for (const value of [0, -1, 0.1, "1", 2 ** 53, true]) {
+    assert.equal(validSettings({ maxReadTokens: value }), false);
+    assert.equal(validSettings({ maxMediaSeconds: value }), false);
+  }
+  const a = fixture(t)("a");
+  await a.save({ maxReadTokens: 99 });
+  for (const values of [
+    [],
+    null,
+    {},
+    { maxReadTokens: null },
+    { enablePostViewingQuestions: 1 },
+  ])
+    assert.equal((await a.request("save", { values })).status, 400);
+  assert.equal((await a.request("save", {}, "GET")).status, 405);
+  assert.equal((await a.request("state", {})).status, 405);
+  assert.equal((await a.request("save", "{")).status, 400);
+  assert.equal(
+    (
+      await a.request(
+        "save",
+        " ".repeat(4096) + '{"values":{"maxReadTokens":1}}',
+      )
+    ).status,
+    400,
+  );
+  assert.equal(
+    (await a.request("clear", {}, "POST", "text/plain")).status,
+    400,
+  );
+  assert.equal((await a.request("clear", { profile: "b" })).status, 400);
+  assert.equal((await a.status()).tokens.limit, 99);
+  assert.equal((await a.state()).values.maxReadTokens, 99);
 });
 
-test("a malformed overlay is reported and ignored", () => {
-  const root = temp();
-  const config = { dataDir: root };
-  writeFileSync(join(root, "settings.json"), "{not json", "utf8");
-  const loaded = loadSettings(config);
-  assert.equal(loaded.exists, true);
-  assert.equal(loaded.error, "SETTINGS_UNREADABLE");
-  assert.deepEqual(loaded.values, {});
-  rmSync(root, { recursive: true, force: true });
-});
-
-test("applyLive pushes call-time keys and defers registration keys", () => {
-  const root = temp();
-  const service = fakeService(root);
-  const live = applyLive(service, {
-    maxReadTokens: 777,
-    pythonPath: "C:/py/python.exe",
-    enableLikeWrites: true,
-    enablePersonalityShadow: true,
-    shadowMaxReviewsPerDay: 4,
-    enableDailyFetching: true,
-    dailyFetchStart: "20:00",
-    dailyFetchEnd: "20:30",
-    dailyFetchLimit: 1,
-  });
-  assert.equal(service.config.maxReadTokens, 777);
-  assert.equal(service.config.pythonPath, "C:/py/python.exe");
-  assert.equal(service.config.enableLikeWrites, true);
-  assert.ok(live.applied.includes("maxReadTokens"));
-  assert.ok(live.applied.includes("pythonPath"));
-  assert.ok(live.restart.includes("enableLikeWrites"));
-  assert.ok(live.restart.includes("enablePersonalityShadow"));
-  assert.equal(service.config.shadowMaxReviewsPerDay, 4);
-  assert.equal(service.dailyFetcher.config.enabled, true);
-  assert.equal(service.dailyFetcher.config.limit, 1);
-  assert.ok(live.applied.includes("dailyFetch"));
-  rmSync(root, { recursive: true, force: true });
-});
-
-test("applyLive restores defaults when the overlay is cleared", () => {
-  const root = temp();
-  const service = fakeService(root);
-  service.config.maxReadTokens = 999;
-  service.config.pythonPath = "C:/py/python.exe";
-  applyLive(service, {});
-  assert.equal(service.config.maxReadTokens, DEFAULTS.maxReadTokens);
-  assert.equal(service.config.pythonPath, DEFAULTS.pythonPath);
-  rmSync(root, { recursive: true, force: true });
-});
-
-test("the page state fills schema defaults and reports sources", () => {
-  const root = temp();
-  const service = fakeService(root);
-  const api = createSettingsApi({
-    service,
-    config: { dataDir: root },
-    tools: ["bili_humanism_read"],
-  });
-  const state = api.state();
-  assert.equal(state.values.maxReadTokens, DEFAULTS.maxReadTokens);
-  assert.equal(state.values.shadowMaxReviewsPerDay, 2);
-  assert.equal(state.sources.maxReadTokens, "default");
-  assert.equal(state.sources.dataDir, "config");
-  assert.deepEqual(state.status.tools, ["bili_humanism_read"]);
-  assert.equal(state.status.daily.enabled, false);
-  rmSync(root, { recursive: true, force: true });
-});
-
-test("enabling an account write needs the confirmation word", () => {
-  const root = temp();
-  const service = fakeService(root);
-  const api = createSettingsApi({ service, config: { dataDir: root } });
-  const rejected = api.save({ values: { enableLikeWrites: true } });
-  assert.equal(rejected.status, 400);
-  assert.equal(rejected.body.error, "CONFIRM_REQUIRED");
-  assert.equal(service.config.enableLikeWrites, false);
-  assert.equal(existsSync(settingsFile({ dataDir: root })), false);
-
-  const accepted = api.save({
-    values: { enableLikeWrites: true },
-    confirm: "开启写入",
-  });
-  assert.equal(accepted.status, 200);
-  assert.ok(accepted.body.restart.includes("enableLikeWrites"));
-  assert.equal(existsSync(settingsFile({ dataDir: root })), true);
-  rmSync(root, { recursive: true, force: true });
-});
-
-test("save rejects invalid values without writing the overlay", () => {
-  const root = temp();
-  const service = fakeService(root);
-  const api = createSettingsApi({ service, config: { dataDir: root } });
-  const bad = api.save({ values: { maxReadTokens: 0, unknown: 1 } });
-  assert.equal(bad.status, 400);
-  assert.equal(bad.body.error, "SETTINGS_INVALID");
-  assert.ok(bad.body.errors.length >= 2);
-  assert.equal(existsSync(settingsFile({ dataDir: root })), false);
-  rmSync(root, { recursive: true, force: true });
-});
-
-test("clear removes the overlay and returns the file values", () => {
-  const root = temp();
-  const service = fakeService(root);
-  const api = createSettingsApi({ service, config: { dataDir: root } });
-  api.save({ values: { maxReadTokens: 12345 } });
-  assert.equal(service.config.maxReadTokens, 12345);
-  const cleared = api.clear();
-  assert.equal(cleared.status, 200);
-  assert.equal(cleared.body.cleared, true);
-  assert.equal(service.config.maxReadTokens, DEFAULTS.maxReadTokens);
-  assert.equal(loadSettings({ dataDir: root }).exists, false);
-  rmSync(root, { recursive: true, force: true });
-});
-
-test("routes serve state, accept save bodies and guard methods", async () => {
-  const root = temp();
-  const service = fakeService(root);
-  const api = createSettingsApi({ service, config: { dataDir: root } });
-  const routes = [];
-  registerSettingsRoutes({
-    webServer: {
-      register(route) {
-        routes.push(route);
-        return { dispose() {} };
+test("the client loads without slots or a settings section and registers when the section appears", () => {
+  const pkg = JSON.parse(
+    readFileSync(new URL("../package.json", import.meta.url)),
+  );
+  assert.deepEqual(pkg.dsh.client.inject, []);
+  let client;
+  runInNewContext(
+    readFileSync(new URL("../lib/client.js", import.meta.url), "utf8"),
+    {
+      window: {
+        __ModuleLoader__: {
+          load(entry) {
+            assert.equal(entry.id, pkg.name);
+            client = entry.factory(() =>
+              assert.fail("React requested without a mounted section"),
+            );
+          },
+        },
       },
     },
-    effect: (fn) => fn(),
-    api,
+  );
+  assert.equal(client.inject.length, 0);
+  client.apply({ get: () => undefined });
+  client.apply({
+    get() {
+      throw new Error("No slots service");
+    },
   });
-  assert.equal(routes.length, 4);
-  assert.ok(routes.every((route) => route.path.startsWith(`${PREFIX}/`)));
-
-  const state = routes.find((route) => route.path.endsWith("/state"));
-  const read = await call(state);
-  assert.equal(read.status, 200);
-  assert.equal(read.body.ok, true);
-
-  const save = routes.find((route) => route.path.endsWith("/save"));
-  const written = await call(save, {
-    method: "POST",
-    json: { values: { maxReadTokens: 4321 } },
-  });
-  assert.equal(written.status, 200);
-  assert.equal(service.config.maxReadTokens, 4321);
-
-  assert.equal((await call(save)).status, 405);
-  assert.equal((await call(save, { method: "POST" })).status, 400);
-  rmSync(root, { recursive: true, force: true });
+  client.apply({ get: () => ({}) });
+  let activate;
+  const registrations = [];
+  const slots = {
+    inject(name, fn) {
+      assert.equal(name, "settings.section");
+      activate = fn;
+    },
+    register: (...args) => registrations.push(args),
+  };
+  client.apply({ get: (key) => (key === "slots" ? slots : undefined) });
+  assert.equal(registrations.length, 0);
+  activate();
+  assert.equal(registrations.length, 1);
+  assert.equal(registrations[0][0].name, "settings.section");
+  assert.equal(typeof registrations[0][1], "function");
 });

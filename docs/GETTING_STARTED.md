@@ -1,6 +1,6 @@
 # 安装后从哪里开始、在哪里配置
 
-本插件通过 DSH 对话中的工具使用，配置保存在运行该会话的 profile 中。导出 `Config` schema 负责校验配置和填充默认值，不会自动生成第三方插件页面；宿主有 Web 界面与 `settings.section` 槽位时，插件另外提供一页可选设置（**设置 → 左侧栏「B站内容学习」**），它把同一批配置项做成表单，保存在本地人工覆盖层里，见[设置页](SETTINGS_UI.md)。没有这个页面的宿主（纯 CLI 等）仍按本文件直接改 profile 配置。
+本插件通过 DSH 对话中的工具使用。支持 Web 设置页的宿主可在[设置 → B站内容学习](SETTINGS_UI.md)修改当前 profile 的阅读额度、抽帧的源时长上限和观影后提问偏好。页面逐项标明来源，账号写入开关仅供查看。没有设置页时可直接编辑下文的 profile 配置文件。
 
 **还没安装成功时，先看[Windows 桌面安装三步](WINDOWS_INSTALL.md)。** 推荐插件市场只接受其精选目录中的条目，本插件尚未收录；桌面自带 CLI 可以安装本地 `.tgz`，并由宿主维护 profile 的依赖与 bundle 清单。
 
@@ -82,6 +82,12 @@ $DSH_HOME/profiles/<实际 profile 名>/cordis.patch.yml
 profile patch 之后还可能叠加主目录级 patch 和命令行 `--patch`。如果保存后结果仍不同，检查这些更高优先级覆盖，不要反复重装插件或清空私人账本。
 
 从 1.4.1 起，`maxReadTokens` 是每份取稿独立的估算 token 上限，默认 `600000`，按正文 UTF-8 字节数保守估算，不累计整场对话。旧字段 `maxSessionTokens` 继续兼容；两者同时填写时新字段优先，人工改高或改低后重载。详见[取稿额度](TOKEN_BUDGET.md)。需要账号接入时，再阅读[账号接入](ACCOUNT_INTEGRATION.md)与[写入配置](WRITE_CONFIG.md)，不要在聊天或 issue 中提交 Cookie、密钥或完整配置转储。
+
+## 独立 CLI 的凭据入口
+
+`node bin/cli.mjs ...` 与 DSH profile 配置是两个加载入口。独立 CLI 不自动查找或解析 profile 的 `cordis.patch.yml`；通过 `BILI_HUMANISM_CREDENTIAL_FILE` 显式指定本地凭据 JSON 路径，或通过 `BILI_HUMANISM_CONFIG_FILE` 指定含 `credentialPath` 与 `dataDir` 的私有 JSON 配置。后者的同名字段覆盖环境变量。只引用自己已有的凭据文件，不把凭据值放进命令或公开反馈。
+
+未加载凭据时遇到一般 API 错误，1.11.1 保留 `API_UNAVAILABLE` 并给出上述提示；这不能证明失败原因就是匿名访问。风险码的分类、持久暂停及可信本地恢复流程保持。
 
 ## 当前验证范围
 

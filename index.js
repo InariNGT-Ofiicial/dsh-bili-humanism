@@ -1,17 +1,15 @@
 import { defineTool } from "@deepseek-ai/dsh-tools";
 import z from "@deepseek-ai/schemastery";
 import { Service, safeError, readingView } from "./lib/service.mjs";
-import { DEFAULTS, loadSettings, mergeSettings } from "./lib/settings.mjs";
-import {
-  createSettingsApi,
-  registerSettingsRoutes,
-} from "./lib/settings-http.mjs";
+import { loadSettings, settingsFile, withPreferences } from "./lib/settings.mjs";
+import { registerSettingsRoutes } from "./lib/settings-http.mjs";
 import { readFileSync } from "node:fs";
 import { need } from "./lib/errors.mjs";
 import { DEFAULT_READ_TOKENS } from "./lib/token-gate.mjs";
 import { attachPersonalityShadow } from "./lib/personality-shadow-host.mjs";
 import {
   attachVisualPage,
+  attachOptionalReadVisualPage,
   optionalVisualCapability,
   renderReadOutput,
   renderVisualOutput,
@@ -41,7 +39,7 @@ export const Config = z.object({
     .max(Number.MAX_SAFE_INTEGER)
     .required(false)
     .description(
-      "Optional human-configured media source-duration limit in seconds. Omitted means no fixed duration limit; request, byte, wall-time and frame-count budgets still apply. Not a model tool parameter.",
+      "Optional human-configured media source-duration limit in seconds. Omitted means no fixed duration limit; request, byte and frame-count budgets still apply; task wall time is unlimited unless a human sets limits.wallMs. Not a model tool parameter.",
     ),
   maxReadTokens: z
     .natural()
@@ -65,6 +63,12 @@ export const Config = z.object({
   writePolicyPath: z.string().default(""),
   accountStateDir: z.string().default(""),
   enablePersonalityLearning: z.boolean().default(true),
+  enablePostViewingQuestions: z
+    .boolean()
+    .default(true)
+    .description(
+      "观影简报后向当前人类用户提一个真正想请教的问题，默认开启。每篇新信笺至多一问，使用当前 agent 的自然语气，允许不问或不回答；不催答、不联网、不自动开启跨会话实验。关闭人格学习也会停用，修改后重载。",
+    ),
   enablePersonalityShadow: z
     .boolean()
     .default(false)
@@ -109,21 +113,15 @@ export const Config = z.object({
     ),
 });
 export function apply(ctx, config = {}) {
-  // A human-saved settings-page overlay wins over the profile config for the
-  // keys it lists. The overlay can never grant platform writes: the writer
-  // still checks the trusted policy file, device cookie and receipts.
-  const overlay = loadSettings(config);
-  const merged = mergeSettings(config, overlay.values);
-  if (overlay.error)
-    try {
-      ctx.logger?.warn(
-        `bili-humanism: settings overlay ignored (${overlay.error})`,
-      );
-    } catch {
-      // Logging is best-effort and must never block the plugin.
-    }
-  const service = new Service(merged);
-  const toolNames = new Set();
+  let file;
+  try {
+    file = settingsFile(ctx.get?.("profileContext")?.dir);
+  } catch {
+    // Some headless hosts reject lookups for optional services.
+    file = null;
+  }
+  const overlay = loadSettings(file);
+  const service = new Service(withPreferences(config, overlay.values));
   const register = (
     name,
     description,
@@ -131,9 +129,8 @@ export function apply(ctx, config = {}) {
     execute,
     output,
     structured = false,
-  ) => {
-    toolNames.add(name);
-    return ctx.tools.register(
+  ) =>
+    ctx.tools.register(
       defineTool({
         name,
         description,
@@ -156,7 +153,6 @@ export function apply(ctx, config = {}) {
         },
       }),
     );
-  };
   const str = (description, required = true) => ({
     type: "string",
     description,
@@ -191,7 +187,7 @@ export function apply(ctx, config = {}) {
         capability.unavailable ??
         (r.result.visual?.status === "unavailable"
           ? r.result.visual
-          : await attachVisualPage(
+          : await attachOptionalReadVisualPage(
               capability.attachments,
               service.store.root,
               r.result.visual,
@@ -311,6 +307,7 @@ export function apply(ctx, config = {}) {
       return {
         ...saved,
         personality: service.continuePersonalityReview(saved.id, e),
+        question: service.questions.bind(saved.id, e),
       };
     },
   );
@@ -359,7 +356,7 @@ export function apply(ctx, config = {}) {
     },
     (a) => service.importLocal(a.readingId, JSON.parse(a.json)),
   );
-  if (merged.enableHistoryWrites === true)
+  if (config.enableHistoryWrites === true)
     register(
       "bili_humanism_history",
       "Write actual consumption progress under a human-configured account grant. Requires a local human-confirmed consumption receipt; reading source text does not prove playback. Never retry an unknown result.",
@@ -371,7 +368,7 @@ export function apply(ctx, config = {}) {
       },
       (a, e) => service.platformWrite("history", a, e?.signal),
     );
-  if (merged.enableFavoriteWrites === true)
+  if (config.enableFavoriteWrites === true)
     register(
       "bili_humanism_favorite",
       "Add a reading to a human-approved favorites folder. Removal requires a separate folder grant. Verify account, visibility, quota and receipt; stop on unknown result.",
@@ -382,7 +379,7 @@ export function apply(ctx, config = {}) {
       },
       (a, e) => service.platformWrite("favorites", a, e?.signal),
     );
-  if (merged.enableLikeWrites === true)
+  if (config.enableLikeWrites === true)
     register(
       "bili_humanism_like",
       "Like an existing reading under a human account grant. Add-only; persistent dedupe, account and remote state checks apply. Comments remain unavailable.",
@@ -424,7 +421,7 @@ export function apply(ctx, config = {}) {
       },
       (a) => service.personality(a.action, a),
     );
-  if (merged.enableCoinWrites === true)
+  if (config.enableCoinWrites === true)
     register(
       "bili_humanism_coin",
       "Contribute coins under a human grant with cumulative coin budget and per-video cap. totalCoins is the desired cumulative total (1 or 2, default 1), not an extra amount. Never includes a like or comment request; unknown outcomes must not be retried.",
@@ -439,6 +436,63 @@ export function apply(ctx, config = {}) {
       },
       (a, e) => service.platformWrite("coins", a, e?.signal),
     );
+  if (service.questions.enabled)
+    register(
+      "bili_humanism_question",
+      "After a newly saved local viewing journal, read the current review, choose one genuine grounded humanistic uncertainty and prepare it in your own conversational voice, then ask it as your final plain visible sentence. Preparing is not delivery. Never quiz, flatter, pressure, answer for the human, send platform messages or turn silence/a possible reply into agreement or a fixed persona. Skip when no worthwhile question or the user declines.",
+      {
+        action: {
+          type: "string",
+          enum: ["read", "prepare", "skip"],
+          required: true,
+        },
+        journalId: str("New journal ID bound to this current agent review"),
+        question: str(
+          "For prepare: one direct question in your own voice, <=240 characters, one line, exactly one final ? or ？",
+          false,
+        ),
+        field: {
+          type: "string",
+          enum: [
+            "encounter",
+            "inference",
+            "revision",
+            "missing",
+            "next_response",
+            "author_view",
+          ],
+        },
+        quote: str(
+          "For prepare: exact <=240-character excerpt of this journal field grounding your uncertainty",
+          false,
+        ),
+        why: str(
+          "For prepare: why this particular uncertainty matters to understanding people; <=600 characters",
+          false,
+        ),
+        reason: {
+          type: "string",
+          enum: [
+            "no_genuine_question",
+            "not_suitable",
+            "user_declined",
+            "covered_in_dialogue",
+          ],
+        },
+      },
+      (a, e) => ({
+        ...service.questions.tool(a, e),
+        ...(a.action === "read"
+          ? {
+              guide: readFileSync(
+                new URL("./prompts/post-viewing-question.md", import.meta.url),
+                "utf8",
+              ),
+            }
+          : {}),
+      }),
+    );
+  service.questions.attach(ctx);
   if (service.shadow.enabled) {
     register(
       "bili_humanism_shadow",
@@ -491,35 +545,10 @@ export function apply(ctx, config = {}) {
   }
   ctx.effect(() => () => service.close());
   service.dailyFetcher.start();
-  // The settings page is optional: a host without a web carrier (a headless
-  // CLI, or a plain context in tests) keeps working from file config alone.
-  // ctx.inject waits for the webServer service instead of assuming it exists
-  // when apply() runs; mounting is best-effort.
-  const mountSettings = (scope) => {
-    let webServer = null;
-    try {
-      webServer = scope?.webServer ?? scope?.get?.("webServer") ?? null;
-    } catch {
-      webServer = null;
-    }
-    if (!webServer || typeof webServer.register !== "function") return;
-    registerSettingsRoutes({
-      webServer,
-      effect: (fn) =>
-        typeof scope?.effect === "function" ? scope.effect(fn) : fn(),
-      api: createSettingsApi({
-        service,
-        config,
-        defaults: DEFAULTS,
-        tools: [...toolNames],
-      }),
-    });
-  };
-  try {
-    if (typeof ctx.inject === "function")
-      ctx.inject(["webServer"], (scope) => mountSettings(scope));
-    else mountSettings(ctx);
-  } catch {
-    // Settings-page mounting is best-effort; tools stay usable without it.
-  }
+  // No profile identity means no overlay. Hosts without a web server still
+  // load the profile's saved preferences and register their usual tools.
+  if (file)
+    ctx.inject?.(["webServer"], (scope) =>
+      registerSettingsRoutes(scope, file, config, service),
+    );
 }
