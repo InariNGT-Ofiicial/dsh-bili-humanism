@@ -87,6 +87,11 @@ try {
       // Persisted defaults remain unchanged. This isolated test prevents background network activity.
       checkOnStart: false, intervalHours: 0,
     };
+    if (modern && identity === 'dsh-bili-humanism') {
+      assert.equal(ctx.get('slots'), undefined, 'The 0.3 headless host has no settings slot service');
+      assert.equal(ctx.get('webServer'), undefined, 'The plugin must load without a web server');
+      assert.ok(!manifest.dsh.client.inject.includes('slots'));
+    }
     fiber = ctx.plugin(plugin, plugin.Config ? plugin.Config(config) : config);
     await fiber.await();
     const schemas = schemasOf();

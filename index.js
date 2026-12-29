@@ -1,6 +1,8 @@
 import { defineTool } from "@deepseek-ai/dsh-tools";
 import z from "@deepseek-ai/schemastery";
 import { Service, safeError, readingView } from "./lib/service.mjs";
+import { loadSettings, settingsFile, withPreferences } from "./lib/settings.mjs";
+import { registerSettingsRoutes } from "./lib/settings-http.mjs";
 import { readFileSync } from "node:fs";
 import { need } from "./lib/errors.mjs";
 import { DEFAULT_READ_TOKENS } from "./lib/token-gate.mjs";
@@ -111,7 +113,15 @@ export const Config = z.object({
     ),
 });
 export function apply(ctx, config = {}) {
-  const service = new Service(config);
+  let file;
+  try {
+    file = settingsFile(ctx.get?.("profileContext")?.dir);
+  } catch {
+    // Some headless hosts reject lookups for optional services.
+    file = null;
+  }
+  const overlay = loadSettings(file);
+  const service = new Service(withPreferences(config, overlay.values));
   const register = (
     name,
     description,
@@ -535,4 +545,10 @@ export function apply(ctx, config = {}) {
   }
   ctx.effect(() => () => service.close());
   service.dailyFetcher.start();
+  // No profile identity means no overlay. Hosts without a web server still
+  // load the profile's saved preferences and register their usual tools.
+  if (file)
+    ctx.inject?.(["webServer"], (scope) =>
+      registerSettingsRoutes(scope, file, config, service),
+    );
 }

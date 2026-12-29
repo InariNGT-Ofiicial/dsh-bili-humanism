@@ -143,7 +143,7 @@ enablePersonalityShadow: false
 
 Windows 桌面版请先按[下载、内置 CLI 安装、重开确认这三步](docs/WINDOWS_INSTALL.md)操作；市场拒绝未收录 URL 与本地安装是两个入口。
 
-安装后不知道从哪里用、没有看到设置表单时，先看[安装后使用与配置入口](docs/GETTING_STARTED.md)：确认同一 profile 中已启用，先调用 guide/status，再按需编辑该 profile 的配置文件。本插件当前没有独立图形设置页。
+安装后先看[安装后使用与配置入口](docs/GETTING_STARTED.md)，确认在同一 profile 中启用插件，再调用 guide/status。支持设置页的宿主可在[设置 → B站内容学习](docs/SETTINGS_UI.md)调整阅读额度、抽帧的源时长上限和观影后提问偏好。账号写入开关仅显示状态，其余配置在本地管理。
 
 兼容 DSH `0.2.1-rc.2 / rc.3` 和 `0.3.0-rc.3 / rc.4`；0.3 宿主需要 Node `^24.22.3 || >=26.13.1`，旧宿主/独立插件 CLI 保留 Node 24+ 要求。发布门包括 56 个 JavaScript 文件语法检查、298 项离线回归、同提交 Windows/Linux/macOS CI、三系统 × 四版宿主矩阵，以及最终 tarball 的隔离官方 CLI 安装、提问和人格流程验收。最终哈希与完成结果见 [v1.11.6 Release](https://github.com/InariNGT-Ofiicial/dsh-bili-humanism/releases/tag/v1.11.6)。默认15个工具，显式关闭人格学习为13个，四项平台开关另加4个，跨会话人格实验另加1个；`bili_humanism_probe` 只读本地账本、不联网、不调用模型，见[取稿后的离线质检](docs/QUALITY.md)。图片附件协议与模型语义理解分别核验，具体结果见[验收记录](docs/ACCEPTANCE.md)。桌面 UI、市场一键安装及未列出的 DSH 版本尚未验收；官方 npm CLI 的隔离验收范围见[宿主兼容说明](docs/DSH_COMPATIBILITY.md)。
 
